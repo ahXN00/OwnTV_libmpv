@@ -26,7 +26,7 @@ android {
                     "-DANDROID_STL=c++_shared",
                 )
                 cFlags += "-Werror"
-                cppFlags += "-std=c++11"
+                cppFlags += listOf("-std=c++11", "-Werror")
             }
         }
     }

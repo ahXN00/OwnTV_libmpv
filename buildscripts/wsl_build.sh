@@ -25,13 +25,21 @@ OUT="${OUT:-/mnt/e/Linux/Libmpv/maven}"
 # build can never be mistaken for a published one.
 VERSION=local
 
+# The meson and pyelftools pins. Without CR: a Windows working copy may hold CRLF.
+. <(tr -d '\r' < "$REPO/buildscripts/include/depinfo.sh")
+
 if [ "$(id -u)" = 0 ]; then
 	apt-get update
 	apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm \
 		git wget unzip rsync default-jdk-headless
-	pip3 install --break-system-packages meson pyelftools
+	pip3 install --break-system-packages "meson==$v_meson" "pyelftools==$v_pyelftools"
 	echo "Packages installed. Now run this script again as the normal user (without -u root)."
 	exit 0
+fi
+
+if [ "$(meson --version)" != "$v_meson" ]; then
+	echo "depinfo.sh pins meson $v_meson, this distro has $(meson --version): run this script once with -u root." >&2
+	exit 1
 fi
 
 mkdir -p "$WORK"

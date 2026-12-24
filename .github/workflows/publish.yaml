@@ -30,27 +30,56 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build and publish
+    name: Build
     needs: version
     permissions:
       contents: read
     uses: ./.github/workflows/build.yaml
     with:
       publish-version: ${{ needs.version.outputs.version }}
-    secrets: inherit
+
+  # Into OwnTV's public Maven repository (the gh-pages branch of OwnTV_Core, served at
+  # https://ahxn00.github.io/OwnTV_Core/maven). CORE_BUMP_TOKEN can write to OwnTV_Core; the built-in
+  # token cannot. A job of its own that runs nothing but publish_pages.py on the finished files, so the
+  # token is never on the machine that builds.
+  publish:
+    name: Publish to the OwnTV Maven repository
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: maven-staging
+          path: staging-maven
+      - name: Check the staged version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          dir="staging-maven/tv/own/owntv/libmpv"
+          [ "$(cd "$dir" && ls -d */)" = "$VERSION/" ] || { echo "::error::expected only $VERSION in $dir"; ls "$dir"; exit 1; }
+          test -s "$dir/$VERSION/libmpv-$VERSION.aar"
+          grep -q "<version>$VERSION</version>" "$dir/$VERSION/libmpv-$VERSION.pom"
+      # Keeps the newest 12 versions (~35 MB each; Pages sites cap at 1 GB).
+      - name: Publish
+        env:
+          PAGES_TOKEN: ${{ secrets.CORE_BUMP_TOKEN }}
+        run: python3 tools/publish_pages.py staging-maven --keep libmpv=12
 
   release:
     name: GitHub Release
-    needs: [version, build]
+    needs: [version, publish]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libmpv-release
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libmpv-symbols
       - name: Create the release
@@ -77,7 +106,7 @@ jobs:
     needs: [version, release]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: libmpv-release
       - env:

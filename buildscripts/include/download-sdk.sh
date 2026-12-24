@@ -4,20 +4,21 @@
 
 . ./include/path.sh # load $os var
 
+. ./include/fetch.sh
+
 [ -z "$IN_CI" ] && IN_CI=0 # 1 = skip the host package installs (CI and wsl_build.sh have done them)
-[ -z "$WGET" ] && WGET=wget # possibility of calling wget differently
 
 if [ "$os" == "linux" ]; then
 	if [ $IN_CI -eq 0 ]; then
 		hash yum &>/dev/null && {
 			sudo yum install autoconf pkgconfig libtool ninja-build \
 			python3-pip python3-setuptools unzip wget gperf;
-			python3 -m pip install meson jsonschema jinja2; }
+			python3 -m pip install meson==$v_meson jsonschema jinja2; }
 		apt-get -v &>/dev/null && {
 		    sudo apt-get update;
 			sudo apt-get install -y autoconf pkg-config libtool ninja-build nasm \
 			python3-pip python3-setuptools unzip python3-jinja2; }
-			python -m pip install meson
+			python -m pip install meson==$v_meson
 	fi
 
 	if ! javac -version &>/dev/null; then
@@ -50,7 +51,8 @@ mkdir -p sdk && cd sdk
 
 # Android SDK
 if [ ! -d "android-sdk-${os}" ]; then
-	$WGET "https://dl.google.com/android/repository/commandlinetools-${os}-${v_sdk}.zip"
+	fetch_file "https://dl.google.com/android/repository/commandlinetools-${os}-${v_sdk}.zip" \
+		"$sha256_sdk" "commandlinetools-${os}-${v_sdk}.zip"
 	mkdir "android-sdk-${os}"
 	unzip -q -d "android-sdk-${os}" "commandlinetools-${os}-${v_sdk}.zip"
 	rm "commandlinetools-${os}-${v_sdk}.zip"
@@ -60,16 +62,19 @@ sdkmanager () {
 	[ -x "$exe" ] || exe="./android-sdk-$os/cmdline-tools/bin/sdkmanager"
 	"$exe" --sdk_root="${ANDROID_HOME}" "$@"
 }
-echo y | sdkmanager \
-	"platforms;${v_platform}" \
-	"build-tools;${v_sdk_build_tools}" \
-	"ndk;${v_ndk}" \
-	"cmake;${v_cmake}"
+install_packages () {
+	echo y | sdkmanager \
+		"platforms;${v_platform}" \
+		"build-tools;${v_sdk_build_tools}" \
+		"ndk;${v_ndk}" \
+		"cmake;${v_cmake}"
+}
+retry install_packages
 
 # gas-preprocessor
 mkdir -p bin
-$WGET "https://github.com/FFmpeg/gas-preprocessor/raw/$v_gas_preprocessor/gas-preprocessor.pl" \
-	-O bin/gas-preprocessor.pl
+fetch_file "https://github.com/FFmpeg/gas-preprocessor/raw/$v_gas_preprocessor/gas-preprocessor.pl" \
+	"$sha256_gas_preprocessor" bin/gas-preprocessor.pl
 chmod +x bin/gas-preprocessor.pl
 
 cd ..

@@ -46,8 +46,8 @@ MUST_HAVE = [
         "pgssub", "dvbsub", "dvdsub", "ccaption", "subrip", "ass", "webvtt", "movtext",
         "mjpeg", "png",
     ]),
-    ("demuxer", "libavformat/demuxer_list.c", ["hls", "dash", "mpegts", "matroska", "mov", "flv", "aac", "ac3"]),
-    ("protocol", "libavformat/protocol_list.c", ["http", "https", "tls", "tcp", "udp", "rtp", "crypto", "rtmp", "file"]),
+    ("demuxer", "libavformat/demuxer_list.c", ["hls", "dash", "mpegts", "matroska", "mov", "flv", "aac", "ac3", "rtsp"]),
+    ("protocol", "libavformat/protocol_list.c", ["http", "https", "tls", "tcp", "udp", "rtp", "crypto", "rtmp", "rtmps", "file", "fd"]),
 ]
 
 # Filters whose registered symbol does not follow ff_{vf,af}_<name>.

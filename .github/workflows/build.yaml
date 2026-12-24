@@ -15,7 +15,7 @@ on:
         type: string
         default: ""
       publish-version:
-        description: "When set (YYYY.MM.N), publish the AAR to OwnTV's public Maven repository under this version"
+        description: "When set (YYYY.MM.N), also upload what a release needs: the Maven files under this version (artifact maven-staging) and the unstripped libraries (libmpv-symbols)"
         type: string
         default: ""
 
@@ -33,18 +33,18 @@ jobs:
       contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
 
       - name: Setup Java JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
       - name: Symlink SDK
         working-directory: ./buildscripts
@@ -56,13 +56,32 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf pkgconf libtool ninja-build python3-pip python3-jinja2 gperf nasm
-          sudo pip3 install --break-system-packages meson pyelftools
+          . buildscripts/include/depinfo.sh
+          sudo pip3 install --break-system-packages "meson==$v_meson" "pyelftools==$v_pyelftools"
+
+      # So a source host that is down does not stop a build whose pins were downloaded before.
+      # download-deps.sh checks every commit and checksum again on what comes out of the cache.
+      - name: Restore the pinned sources
+        id: sources
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: buildscripts/deps
+          key: sources-${{ hashFiles('buildscripts/include/depinfo.sh', 'buildscripts/include/download-deps.sh') }}
 
       - name: Download dependencies
         working-directory: ./buildscripts
         env:
           IN_CI: 1
         run: ./download.sh
+
+      # Before the patches and the build touch the sources, so the cache only ever holds clean ones.
+      # Not for pull requests: only the pull request itself could read that copy.
+      - name: Cache the pinned sources
+        if: ${{ steps.sources.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: buildscripts/deps
+          key: ${{ steps.sources.outputs.cache-primary-key }}
 
       - name: Apply patches
         working-directory: ./buildscripts
@@ -73,9 +92,10 @@ jobs:
         run: ./build.sh
 
       - name: Check the build contract
+        shell: bash # with pipefail, or tee would hide a failed check
         run: python3 tools/inspect_aar.py libmpv/build/outputs/aar/libmpv-release.aar | tee contract.txt
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: libmpv-release
           path: |
@@ -92,19 +112,21 @@ jobs:
             (cd "$libs/$abi" && zip -q -9 "$GITHUB_WORKSPACE/symbols-$abi.zip" *.so)
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ inputs.publish-version != '' }}
         with:
           name: libmpv-symbols
           path: symbols-*.zip
 
-      # Into OwnTV's public Maven repository (the gh-pages branch of OwnTV_Core, served at
-      # https://ahxn00.github.io/OwnTV_Core/maven). CORE_BUMP_TOKEN can write to OwnTV_Core; the
-      # built-in token cannot. Keeps the newest 12 versions (~35 MB each; Pages sites cap at 1 GB).
-      - name: Publish to the OwnTV Maven repository
+      # What publish.yaml puts into OwnTV's Maven repository. This job runs third-party build code, so
+      # it only makes the files and never gets the token that can publish them.
+      - name: Stage the Maven files
         if: ${{ inputs.publish-version != '' }}
-        env:
-          PAGES_TOKEN: ${{ secrets.CORE_BUMP_TOKEN }}
-        run: |
-          ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=${{ inputs.publish-version }}
-          python3 tools/publish_pages.py build/staging-maven --keep libmpv=12
+        run: ./gradlew :libmpv:publishReleasePublicationToStagingRepository -PlibVersion=${{ inputs.publish-version }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.publish-version != '' }}
+        with:
+          name: maven-staging
+          path: build/staging-maven
+          if-no-files-found: error

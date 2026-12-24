@@ -15,7 +15,7 @@
       "datasourceTemplate": "github-releases",
       "packageNameTemplate": "adah1972/libunibreak",
       "extractVersionTemplate": "^libunibreak_?(?<version>.*)$",
-      "versioningTemplate": "regex:^(?<major>\\d+)_(?<minor>\\d+)(?:-(?<patch>\\d+))?$"
+      "versioningTemplate": "regex:^(?<major>\\d+)_(?<minor>\\d+)(?:[-_](?<patch>\\d+))?$"
     },
     {
       "customType": "regex",
@@ -23,7 +23,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_libass=(?<currentValue>.*?)\\n"
+        "v_libass=(?<currentValue>.*?)\\nc_libass=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "github-releases",
       "packageNameTemplate": "libass/libass"
@@ -34,7 +34,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_harfbuzz=(?<currentValue>.*?)\\n"
+        "v_harfbuzz=(?<currentValue>.*?)\\nc_harfbuzz=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "github-releases",
       "packageNameTemplate": "harfbuzz/harfbuzz"
@@ -45,9 +45,9 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_fribidi=(?<currentValue>.*?)\\n"
+        "v_fribidi=(?<currentValue>.*?)\\nc_fribidi=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
-      "datasourceTemplate": "github-releases",
+      "datasourceTemplate": "github-tags",
       "packageNameTemplate": "fribidi/fribidi",
       "extractVersionTemplate": "^v?(?<version>.*)$"
     },
@@ -57,7 +57,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_freetype=(?<currentValue>.*?)\\n"
+        "v_freetype=(?<currentValue>.*?)\\nc_freetype=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://gitlab.freedesktop.org",
@@ -71,7 +71,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_libxml2=(?<currentValue>.*?)\\n"
+        "v_libxml2=(?<currentValue>.*?)\\nc_libxml2=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://gitlab.gnome.org",
@@ -84,7 +84,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_fontconfig=(?<currentValue>.*?)\\n"
+        "v_fontconfig=(?<currentValue>.*?)\\nc_fontconfig=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://gitlab.freedesktop.org",
@@ -96,11 +96,11 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_mbedtls=(?<currentValue>.*?)\\n"
+        "v_mbedtls=(?<currentValue>.*?)\\nc_mbedtls=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
-      "datasourceTemplate": "github-releases",
+      "datasourceTemplate": "github-tags",
       "packageNameTemplate": "Mbed-TLS/mbedtls",
-      "extractVersionTemplate": "^mbedtls-?(?<version>.*)$"
+      "extractVersionTemplate": "^v(?<version>.*)$"
     },
     {
       "customType": "regex",
@@ -108,7 +108,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_libplacebo=(?<currentValue>.*?)\\n"
+        "v_libplacebo=(?<currentValue>.*?)\\nc_libplacebo=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://code.videolan.org",
@@ -121,7 +121,7 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_dav1d=(?<currentValue>.*?)\\n"
+        "v_dav1d=(?<currentValue>.*?)\\nc_dav1d=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "gitlab-tags",
       "registryUrlTemplate": "https://code.videolan.org",
@@ -133,12 +133,34 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
-        "v_ffmpeg=(?<currentValue>.*?)\\n"
+        "v_ffmpeg=(?<currentValue>.*?)\\nc_ffmpeg=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "github-tags",
       "packageNameTemplate": "FFmpeg/FFmpeg",
       "extractVersionTemplate": "^n?(?<version>.*)$",
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)(?:\\.(?<patch>\\d+))?(?<prerelease>[^.-]+)?$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^buildscripts/include/depinfo\\.sh$/"
+      ],
+      "matchStrings": [
+        "v_meson=(?<currentValue>.*?)\\n"
+      ],
+      "datasourceTemplate": "pypi",
+      "packageNameTemplate": "meson"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^buildscripts/include/depinfo\\.sh$/"
+      ],
+      "matchStrings": [
+        "v_pyelftools=(?<currentValue>.*?)\\n"
+      ],
+      "datasourceTemplate": "pypi",
+      "packageNameTemplate": "pyelftools"
     }
   ],
   "packageRules": [
@@ -148,6 +170,32 @@
       ],
       "allowedVersions": "<4.0.0",
       "description": "FFmpeg's tls_mbedtls.c still uses the ctr_drbg/entropy API mbedTLS 4 removed; stay on the 3.6 LTS line."
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "enabled": false,
+      "description": "A new commit for a version we already pin means the tag was moved. The build must fail on that, not follow it."
+    },
+    {
+      "matchPackageNames": [
+        "armeabi-v7a:arm64-v8a"
+      ],
+      "enabled": false,
+      "description": "Not a dependency: the ABI list in libmpv/build.gradle.kts, read as Maven coordinates."
+    },
+    {
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepTypes": [
+        "action"
+      ],
+      "groupName": "GitHub Actions"
     }
   ]
 }

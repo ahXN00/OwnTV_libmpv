@@ -79,8 +79,8 @@ The "ours" column changes with every release — update it in the same commit as
 
 | | Official mpv | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
 |---|---|---|---|
-| mpv | newest release **0.43.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), four carried patches |
-| FFmpeg | — (newest FFmpeg release: 9.1) | 8.1 | **9.1**, seven carried patches |
+| mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), six carried patches |
+| FFmpeg | — (newest FFmpeg release: 9.1) | 8.1 | **9.1**, eight carried patches |
 | FFmpeg filters | — | none | **29, allowlisted** (deinterlace, rotation, audio dynamics, EQ + plumbing) |
 | FFmpeg muxers / encoders | — | none / none | mpegts, matroska / none |
 | libplacebo · libass · dav1d | — | 7.360.1 · 0.17.4 · 1.5.3 | 7.387.0 · 0.17.5 · 1.5.5 |
@@ -94,9 +94,9 @@ The "ours" column changes with every release — update it in the same commit as
 Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/include/depinfo.sh).
 
 - **mpv** — a pinned commit on `master` (`v_mpv`), built with libass and libplacebo; no Lua, no libavdevice, no libcurl,
-  no Vulkan. OwnTV carries four patches on top ([`buildscripts/patches/mpv/`](buildscripts/patches/mpv)).
+  no Vulkan. OwnTV carries six patches on top ([`buildscripts/patches/mpv/`](buildscripts/patches/mpv)).
 - **FFmpeg** — a release tag (`v_ffmpeg`), `--enable-gpl --enable-version3`, MediaCodec + JNI,
-  mbedTLS, dav1d, libxml2 (DASH), seven carried patches (MediaCodec and HTTP)
+  mbedTLS, dav1d, libxml2 (DASH), eight carried patches (MediaCodec and HTTP)
   ([`buildscripts/patches/ffmpeg/`](buildscripts/patches/ffmpeg)). **No encoders.** Muxers: `mpegts` and `matroska` only, so mpv's
   `stream-record` can write what it is already playing. Filters: the allowlist in
   [`buildscripts/scripts/ffmpeg.sh`](buildscripts/scripts/ffmpeg.sh), each commented with who needs it.
@@ -116,8 +116,10 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 
 | File | Change |
 |---|---|
-| `buildscripts/include/depinfo.sh` | `v_mpv` is a master commit, not a release; no Lua; `v_gas_preprocessor` pinned |
-| `buildscripts/include/download-deps.sh` | mpv cloned blobless + checkout of the pinned commit |
+| `buildscripts/include/depinfo.sh` | `v_mpv` is a master commit, not a release; no Lua; `v_gas_preprocessor`, meson and pyelftools pinned; the commit of every tag and the SHA-256 of every plain download |
+| `buildscripts/include/download-deps.sh` | mpv cloned blobless + checkout of the pinned commit; every source checked against its pinned commit or SHA-256 |
+| `buildscripts/include/fetch.sh` | new — retries and checksums for all downloads |
+| `buildscripts/patch.sh` | `--check` tries every patch and names each one that does not apply |
 | `buildscripts/scripts/ffmpeg.sh` | filter allowlist, `mpegts`/`matroska` muxers; video-decoder and protocol denylists, no libavdevice; armv7 tuned for Cortex-A53 |
 | `buildscripts/build.sh` | no 32-bit x86; stack protector + FORTIFY (`CPPFLAGS`), `--build-id`; `--exclude-libs`, `--gc-sections`, packed relocations |
 | `buildscripts/scripts/mbedtls.sh` | `/dev/urandom` (as mpv-android `db7df51`); hardening flags |
@@ -125,19 +127,22 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 | `buildscripts/patches/mpv/0002-audiotrack-no-spin-on-underrun.patch` | an audio underrun no longer burns a whole CPU core in a write loop |
 | `buildscripts/patches/mpv/0003-estimated-vf-fps-from-timestamp-gaps.patch` | a film whose file states no frame rate still reports one, so Auto frame rate can switch |
 | `buildscripts/patches/mpv/0004-no-wait-keyframe-on-a-software-decoder.patch` | the catch-up option `wait_keyframe` is left out when mpv falls back to its software decoder, which has no such option (no false error in the log) |
+| `buildscripts/patches/mpv/0005-no-second-decoder-for-dolby-vision.patch` | a two-layer Dolby Vision film (profile 7) plays its HDR10 base layer on one decoder instead of asking the TV for two |
+| `buildscripts/patches/mpv/0006-caption-track-only-for-real-captions.patch` | a closed-caption track is listed only when the video carries captions, also on the hardware decoder |
 | `buildscripts/patches/ffmpeg/0001-…`, `0002-…` | a MediaCodec decoder that stalls (Realtek, TCL) fails after 3 s of one unbroken stall instead of locking the player; mpv then decodes in software |
 | `buildscripts/patches/ffmpeg/0003-http-a-finished-chunked-body-is-not-premature.patch` | HLS with chunked playlists opens instead of re-fetching a complete playlist until the open times out |
 | `buildscripts/patches/ffmpeg/0004-mediacodec-open-the-decoder-adaptive.patch` | H.264 above 30 fps plays at full rate on the TCL (the decoder is opened with max-width/max-height, as ExoPlayer does) |
 | `buildscripts/patches/ffmpeg/0005-mediacodec-hevc-without-extradata.patch` | an HEVC stream joined mid-way opens instead of aborting the app |
 | `buildscripts/patches/ffmpeg/0006-mediacodec-wait-for-the-first-keyframe.patch` | new decoder option `wait_keyframe`: a catch-up archive that starts mid-GOP stays on the hardware decoder |
 | `buildscripts/patches/ffmpeg/0007-mediacodec-dolby-vision-profile-5.patch` | a Dolby Vision profile 5 stream opens on the device's Dolby Vision decoder (correct colours instead of green/purple) |
+| `buildscripts/patches/ffmpeg/0008-mediacodec-mpeg4-without-a-size.patch` | an MPEG-4 (DivX) stream without a stated size goes to software at once instead of after 7-9 s |
 | `libmpv/src/main/cpp/ffmpeg_jni.cc`, `CMakeLists.txt` | new — `libowntvffmpeg.so`, ExoPlayer's FFmpeg audio decoder for OwnTV_Core |
 | `libmpv/src/main/cpp/main.cpp` | mpv's log follows the app's `msg-level` (upstream always asked for verbose) |
 | `libmpv/src/main/cpp/event.cpp`, `jni_utils.*`, `MPVLib.kt` | end of file reaches the app with its reason and error code (`EventObserver.endFile`, no-op by default) |
 | `libmpv/build.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml` | publishes `tv.own.owntv:libmpv` to OwnTV's Maven repository instead of Maven Central; `abiFilters`; `ndkVersion` read from `depinfo.sh` |
 | `buildscripts/scripts/mpv.sh` | `-Dlua=disabled -Dlibavdevice=disabled -Dbuild-date=false` |
-| `buildscripts/include/download-sdk.sh` | gas-preprocessor at the pinned commit; `IN_CI` defaults to 0 |
-| `renovate.json` | the mpv and Lua rules removed (mpv is bumped by the monthly workflow) |
+| `buildscripts/include/download-sdk.sh` | gas-preprocessor at the pinned commit, checksums, retries; `IN_CI` defaults to 0 |
+| `renovate.json` | the mpv and Lua rules removed (mpv is bumped by the monthly workflow); updates a version and its commit together; also updates the GitHub Actions |
 | `tools/inspect_aar.py` | new — the build contract |
 | `tools/publish_pages.py` | new — writes into OwnTV's Maven repository (identical copy in OwnTV_Core) |
 | `tools/render_logo.py`, `extras/` | new — this README's logo |
@@ -182,7 +187,8 @@ the same month). Push the tag `vYYYY.MM.N` on `main`:
 1. `publish.yaml` checks the tag format,
 2. runs the full build and contract check (the same `build.yaml` as every push),
 3. publishes `tv.own.owntv:libmpv:YYYY.MM.N` to OwnTV's Maven repository (the `gh-pages` branch of
-   OwnTV_Core, written with the `CORE_BUMP_TOKEN` secret; the newest 12 versions are kept),
+   OwnTV_Core; the newest 12 versions are kept) — in a job of its own, the only one besides step 5
+   that gets the `CORE_BUMP_TOKEN` secret,
 4. creates the GitHub Release with the AAR and the contract report,
 5. opens a **"Pin libmpv YYYY.MM.N" pull request on OwnTV_Core**. It never merges itself — a new
    engine waits for the device test.
@@ -209,8 +215,8 @@ libmpv = { group = "tv.own.owntv", name = "libmpv", version.ref = "libmpv" }
 
 Contributions, bug reports and ideas are welcome. Two things to know before opening a pull request:
 
-- **Never pin a floating source.** Every dependency is a tag or a commit in `depinfo.sh`; a build must
-  be reproducible from the tag alone.
+- **Never pin a floating source.** Every dependency in `depinfo.sh` has its commit or SHA-256 next to
+  it, and every GitHub Action is pinned to a commit; a build must be reproducible from the tag alone.
 - **The JNI stays per-instance.** OwnTV's recovery creates a new mpv while a frozen one is still being
   destroyed; a single global instance aborts the app there.
 

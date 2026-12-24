@@ -6,7 +6,9 @@ The native build runs on **Linux** (or macOS). In this repository it runs in Git
 ## Download dependencies
 
 `download.sh` installs the Android SDK and NDK and downloads every source at the version pinned in
-`include/depinfo.sh` (mpv at a fixed commit, everything else at a tag).
+`include/depinfo.sh` (mpv at a fixed commit, everything else at a tag). Each source is checked against
+the commit or SHA-256 written there, and the script stops when one differs; a host that does not answer
+is tried five times.
 
 On Debian/Ubuntu or RHEL/Fedora it also installs the system packages it needs.
 
@@ -23,8 +25,9 @@ it; the script still installs the SDK packages it needs.
 ./patch.sh
 ```
 
-Applies OwnTV's patches from `patches/<dependency>/` (currently one, on mpv — see its file header).
-It resets each patched dependency to a clean state first, so it is safe to run again.
+Applies OwnTV's patches from `patches/<dependency>/` (eight on FFmpeg, six on mpv — see
+each file's header). It resets each patched dependency to a clean state first, so it is safe to run again.
+`./patch.sh --check` only tries them and names every patch that does not apply.
 
 ## Build
 

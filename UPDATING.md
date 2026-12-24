@@ -8,9 +8,11 @@ Nothing here is released without a device test on the TV and the phone.
 
 | Source | Pinned in `depinfo.sh` as | Noticed by |
 |---|---|---|
-| mpv master | `v_mpv` (commit) | **`monthly-update.yaml`**, 1st of the month, 06:00 UTC — opens a PR |
-| FFmpeg releases (`n9.1.x`, later `n10`) | `v_ffmpeg` | Renovate PR (the Renovate app is installed on this repo only, in Interactive mode) |
-| libplacebo, libass, dav1d, mbedTLS, freetype, fribidi, harfbuzz, libunibreak, libxml2, fontconfig | `v_*` | Renovate PR |
+| mpv master | `v_mpv` (commit) | **`monthly-update.yaml`**, 1st of the month, 06:00 UTC — opens a PR, or a draft PR / issue when it fails |
+| FFmpeg releases (`n9.1.x`, later `n10`) | `v_ffmpeg` + `c_ffmpeg` | Renovate PR (the Renovate app is installed on this repo only, in Interactive mode) |
+| libplacebo, libass, dav1d, mbedTLS, freetype, fribidi, harfbuzz, libunibreak, libxml2, fontconfig | `v_*` + `c_*` (the tag's commit); libunibreak: `sha256_libunibreak` | Renovate PR |
+| meson, pyelftools | `v_meson`, `v_pyelftools` | Renovate PR |
+| GitHub Actions | a commit in `.github/workflows/`, the version as a comment | Renovate PR, all in one |
 | Gradle / AGP | `gradle/` | Renovate PR |
 | NDK, SDK command-line tools, build-tools, CMake, gas-preprocessor | `v_ndk`, `v_sdk`, `v_sdk_build_tools`, `v_cmake`, `v_gas_preprocessor` | **by hand, step 2** — Renovate has no source matching `sdkmanager`'s package versions |
 | the upstream wrapper (jdtech) | the `upstream` remote | step 6 |
@@ -19,17 +21,43 @@ Nothing here is released without a device test on the TV and the phone.
 
 On the 1st, **Actions → Monthly mpv update** runs by itself (or run it by hand: *Run workflow*).
 
-- **A PR "Monthly mpv update (…)" appeared.** The pin is bumped, the full build and the contract check
+- **A PR "Monthly mpv update (…)" appeared.** The pin is bumped, the carried patches apply, the full build and the contract check
   have already passed in that run, and the PR body lists every new entry in mpv's
   `DOCS/interface-changes` since the old pin. Go to step 3.
 - **No PR, run green.** mpv master has not moved. Nothing to do for mpv this month.
-- **No PR, run red.** The bump did not build. Open the failed *Build the bump* job: usually a new
-  minimum version of a dependency (raise it in `depinfo.sh` on the update branch and push; the push
-  builds it) or a meson option renamed in `buildscripts/scripts/mpv.sh`.
+- **A draft PR, run red.** Its title says what failed.
+  - *a carried patch does not apply*: the PR body names each one; the native build was not started. Refresh
+    or drop it (step 3, *Carried patches*) on the update branch and push; the push builds it.
+    `buildscripts/patch.sh --check` tries all of them in seconds, after
+    `include/download-deps.sh ffmpeg mpv` (both run from `buildscripts/`, on Linux).
+  - *the patch check did not finish*: usually a source host that was down. Run the workflow again.
+  - *the build failed*: open the failed *Build the bump* job: usually a new minimum version of a
+    dependency (raise it in `depinfo.sh` on the update branch and push) or a meson option renamed in
+    `buildscripts/scripts/mpv.sh`.
+- **An issue "Monthly mpv update failed (…)", run red.** There was no branch to open a PR from, or the PR
+  could not be opened. The issue links the run.
+
+Running the workflow again in the same month goes on with the open PR's branch, fixes included, and
+updates that PR. To start over on a newer mpv, close the PR first.
 
 ## 2. The other dependencies
 
-Merge Renovate's PRs if they are green. If Renovate is ever removed, check by hand and bump in `depinfo.sh`:
+Merge Renovate's PRs if they are green. It changes a version and the commit under it together
+(`v_x` / `c_x` in `depinfo.sh`), and the build refuses a source whose commit is another one. What it
+cannot fill in:
+
+- **libunibreak** comes as a tarball: its PR fails with *wrong SHA-256* until `sha256_libunibreak` is
+  changed on the PR's branch. Compare the "downloaded" value in that log with the digest GitHub shows for
+  the file on the release page.
+- **A version bumped by hand**, or a PR that changed only the version line, needs the new commit:
+  `git ls-remote <url> 'refs/tags/<tag>*'` — the line ending in `^{}` when there is one (`<url>` and the
+  tag's form are in `include/download-deps.sh`).
+
+*"… is not the source depinfo.sh pins"* on a version nobody bumped means the tag was moved. Find out why
+at the project before pinning the new commit; Renovate is told not to follow such a move. In the WSL
+build, a new `v_meson` or `v_pyelftools` needs the one-time root run of `wsl_build.sh` again.
+
+If Renovate is ever removed, check by hand and bump in `depinfo.sh`:
 
 - FFmpeg: newest `n9.1.x` tag at https://github.com/FFmpeg/FFmpeg/tags. A point release is always taken
   (security fixes). A new major (`n10.0`) is taken only once mpv master builds against it —
@@ -38,8 +66,10 @@ Merge Renovate's PRs if they are green. If Renovate is ever removed, check by ha
 
 Always by hand, since Renovate cannot see them: the newest NDK, build-tools and CMake that
 `sdkmanager --list` offers, the newest command-line tools build (developer.android.com/studio,
-"Command line tools only"), and gas-preprocessor's newest commit
-(`gh api repos/FFmpeg/gas-preprocessor/commits/master --jq .sha`). `v_ndk` is the only NDK pin —
+"Command line tools only"; `sha256_sdk` is the `sha256sum` of the Linux zip — first compare
+its `sha1sum` with the one Google lists in https://dl.google.com/android/repository/repository2-3.xml), and
+gas-preprocessor's newest commit (`gh api repos/FFmpeg/gas-preprocessor/commits/master --jq .sha`;
+`sha256_gas_preprocessor` is the `sha256sum` of `gas-preprocessor.pl` at that commit). `v_ndk` is the only NDK pin —
 `libmpv/build.gradle.kts` reads it from `depinfo.sh`.
 
 Every bump goes through a PR so `build.yaml` runs the build and the contract on it.
@@ -77,13 +107,17 @@ Anything that needs a new setting in OwnTV goes into core in the same update, ne
 ### Carried patches
 
 `buildscripts/patches/mpv/` and `buildscripts/patches/ffmpeg/` hold changes OwnTV keeps on top of mpv
-and FFmpeg. A bump whose build fails in *Apply patches* means upstream changed those lines: read the new upstream code — if mpv fixed the problem
+and FFmpeg. A bump on which one does not apply means upstream changed those lines: read the new upstream code — if mpv fixed the problem
 itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>` in a clone, then
 `git diff`). Each patch file starts with why it exists and how it was found.
 
 - `0001-revert-hls-manifest-through-stream.patch` — mpv `13a4bfbc1` lets mpv fetch the HLS/DASH
   playlist itself; panels that bind segment access to that response then answer **403** on every
-  segment. Test for it before dropping the patch: an Xtream HLS channel on mpv must play.
+  segment. mpv `3c1e06e0b` (in our pin) fixed only the redirect half: segments now resolve against the
+  redirected address. A segment that needs the **cookie from the playlist response** still gets 403
+  without this patch (device test with the patch removed), so it stays. Drop it only when an HLS stream
+  whose segments ask for such a cookie plays on mpv without it; a panel that answers with TS, or one that
+  only redirects, does not show the fault.
 - `0002-audiotrack-no-spin-on-underrun.patch` — on an audio underrun `ao_audiotrack` wrote zero bytes
   in a loop, burning a whole CPU core until audio arrived. Drop it only once upstream `ao_thread`
   waits on a zero-sample read itself; test: during a catch-up open on the TCL, `ao/audiotrack` in
@@ -105,10 +139,18 @@ itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>
   an error. vd_lavc now leaves just that key out for a software decoder. Drop it if core stops passing
   `wait_keyframe` through `--vd-lavc-o`; test: the patch applies and mpv builds (the fallback itself is
   rare since catch-ups open on the direct path).
+- `mpv/0005-no-second-decoder-for-dolby-vision.patch` — mpv opened a second decoder for the enhancement
+  layer of a Dolby Vision profile 7 file; the TCL then showed 7-8 pictures a second. Drop it if mpv gets an
+  option not to pair the layers; test: a profile 7 .mkv plays at its full rate and the log shows one
+  `MediaCodec started`.
+- `mpv/0006-caption-track-only-for-real-captions.patch` — with `--sub-create-cc-track` (core sets it) mpv
+  listed a caption track for every video; now it looks for CEA-608 data in the packets and adds the track
+  when there is some. Drop it if mpv does that itself; test: a channel with captions lists the track on
+  the hardware decoder, one without lists none.
 - `ffmpeg/0003-http-a-finished-chunked-body-is-not-premature.patch` — with `reconnect_streamed=1` a
-  complete chunked HLS playlist was re-fetched until the open timed out. FFmpeg 9.0.3 fixed it
-  (`ac1c6e00`, a clean EOF of unknown length is the end), but 9.1 branched before that commit, so the
-  patch stays until a release carries `ac1c6e00` (then drop it). Test: `https://c.mjh.nz/abc-nsw.m3u8`
+  complete chunked HLS playlist was re-fetched until the open timed out. Fixed upstream after 9.1: on
+  master (`6865eb18f`) and on `release/9.1` (`19aaa5e6f`; a clean EOF of unknown length is the end). The
+  next FFmpeg bump, 9.1.1 or later, carries it: drop the patch in that bump, where it no longer applies. Test: `https://c.mjh.nz/abc-nsw.m3u8`
   opens on mpv.
 - `ffmpeg/0004-mediacodec-open-the-decoder-adaptive.patch` — the decoder is opened with max-width /
   max-height (adaptive), as ExoPlayer does; without them the Realtek decoder showed H.264 above 30 fps
@@ -124,6 +166,9 @@ itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>
   a plain HEVC decoder shows profile 5 green and purple. Drop it once FFmpeg picks the Dolby Vision
   decoder itself; test: a profile 5 film on mpv on the TCL logs `c2.realtek.video.dvhe.stn.decoder`,
   shows correct colours and the TV's Dolby Vision badge; HDR10 HEVC still opens on the HEVC decoder.
+- `ffmpeg/0008-mediacodec-mpeg4-without-a-size.patch` — an MPEG-4 stream whose container states no size
+  opened MediaCodec with 0x0, which gave no picture for 7-9 s. It is refused now, so mpv decodes in software
+  at once. Drop it once FFmpeg refuses it itself; test: such a file shows a picture within about 2 s.
 
 ### ExoPlayer's FFmpeg audio decoder (`libowntvffmpeg.so`)
 

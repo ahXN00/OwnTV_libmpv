@@ -1,8 +1,11 @@
 name: Monthly mpv update
 
 # On the 1st of every month: if mpv master has moved past the pinned commit, bump the pin on a branch,
-# build it with the full contract check, and open a pull request that lists mpv's interface changes
-# since the old pin. A human (see UPDATING.md) reviews those against OwnTV's option list, merges, tags.
+# try OwnTV's patches on it, build it with the full contract check, and open a pull request that lists
+# mpv's interface changes since the old pin. A human (see UPDATING.md) reviews those against OwnTV's
+# option list, merges, tags.
+# When a patch no longer applies or the build fails, the pull request is opened as a draft that says so;
+# when there is no branch to open one from, an issue is opened. A failed month is never only a red run.
 # The build runs here rather than on the PR because a PR opened with GITHUB_TOKEN triggers no workflows.
 on:
   schedule:
@@ -15,27 +18,49 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     outputs:
       branch: ${{ steps.bump.outputs.branch }}
+      patches: ${{ steps.patches.outcome }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          . buildscripts/include/fetch.sh
           old=$(sed -n 's/^v_mpv=//p' buildscripts/include/depinfo.sh)
-          git clone -q --filter=blob:none https://github.com/mpv-player/mpv.git /tmp/mpv
+          retry git clone -q --filter=blob:none https://github.com/mpv-player/mpv.git /tmp/mpv
           new=$(git -C /tmp/mpv rev-parse HEAD)
           if [ "$old" = "$new" ]; then
             echo "mpv master is still $old — nothing to do."
             exit 0
           fi
-          branch="update/mpv-$(date -u +%Y-%m)-${new:0:9}"
+          month="update/mpv-$(date -u +%Y-%m)-"
+          branch="$month${new:0:9}"
+          # A second run in the same month goes on with the open pull request's branch, fixes pushed to
+          # it included, rather than opening another one. Close that pull request to start over.
+          open=$(gh pr list --state open --limit 100 --json headRefName -q "[.[].headRefName | select(startswith(\"$month\"))][0] // \"\"")
+          if [ -n "$open" ]; then branch=$open; fi
+          if [ -n "$(git ls-remote --heads origin "$branch")" ]; then
+            git fetch -q --depth 1 origin "$branch"
+            git switch -q -c "$branch" FETCH_HEAD
+            new=$(sed -n 's/^v_mpv=//p' buildscripts/include/depinfo.sh)
+            echo "Going on with the existing branch $branch (mpv $new)."
+          else
+            sed -i "s/^v_mpv=.*/v_mpv=$new/" buildscripts/include/depinfo.sh
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git commit -am "Bump mpv to ${new:0:9}"
+            git push origin "$branch"
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
           {
             echo "Bumps mpv \`${old:0:9}\` → \`${new:0:9}\` ($(git -C /tmp/mpv describe --tags $new))."
             echo
             echo "Commits: $(git -C /tmp/mpv rev-list --count $old..$new) — https://github.com/mpv-player/mpv/compare/$old...$new"
-            echo
-            echo "The build and contract check ran in the workflow that opened this PR (see its run)."
             echo
             echo "## New entries in mpv's DOCS/interface-changes"
             echo "Check each against the options OwnTV sets (UPDATING.md, step 3)."
@@ -46,43 +71,127 @@ jobs:
               echo "- **$(basename $f)**: $(git -C /tmp/mpv show $new:$f | tr '\n' ' ')"
             done
           } > /tmp/pr-body.md
-          sed -i "s/^v_mpv=.*/v_mpv=$new/" buildscripts/include/depinfo.sh
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git commit -am "Bump mpv to ${new:0:9}"
-          git push origin "$branch"
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v7
+      # In minutes, before an hour of downloads and native build: every carried patch, mpv's and
+      # FFmpeg's, on the sources this branch pins.
+      - name: Try the carried patches
+        id: patches
         if: steps.bump.outputs.branch != ''
+        continue-on-error: true
+        shell: bash # with pipefail, or tee would hide a failed check
+        working-directory: ./buildscripts
+        env:
+          IN_CI: 1
+        run: |
+          {
+            ./include/download-deps.sh ffmpeg mpv
+            ./patch.sh --check
+          } 2>&1 | tee /tmp/patches.log
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.bump.outputs.branch != '' }}
         with:
           name: pr-body
-          path: /tmp/pr-body.md
+          path: |
+            /tmp/pr-body.md
+            /tmp/patches.log
 
   build:
     name: Build the bump
     needs: bump
-    if: needs.bump.outputs.branch != ''
+    if: needs.bump.outputs.branch != '' && needs.bump.outputs.patches == 'success'
     permissions:
       contents: read
     uses: ./.github/workflows/build.yaml
     with:
       ref: ${{ needs.bump.outputs.branch }}
 
-  pull-request:
+  report:
     name: Open the pull request
     needs: [bump, build]
+    # Also after a failure. Not when mpv had not moved: then the bump succeeded without a branch.
+    if: ${{ always() && (needs.bump.outputs.branch != '' || needs.bump.result != 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      issues: write
       pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      BRANCH: ${{ needs.bump.outputs.branch }}
+      PATCHES: ${{ needs.bump.outputs.patches }}
+      BUILD: ${{ needs.build.result }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # missing when the bump itself failed
         with:
           name: pr-body
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ needs.bump.outputs.branch }}
-        run: gh pr create --head "$BRANCH" --base main --title "Monthly mpv update ($BRANCH)" --body-file pr-body.md
+
+      - name: Pull request, draft or issue
+        run: |
+          touch pr-body.md patches.log
+          if [ "$BUILD" = success ]; then
+            state=ready
+            title="Monthly mpv update ($BRANCH)"
+            echo "The carried patches apply, and the build and contract check passed: $RUN" > body.md
+          else
+            state=failed
+            if [ -z "$BRANCH" ]; then
+              what="the mpv pin could not be bumped"
+            elif [ "$PATCHES" != success ]; then
+              what="a carried patch does not apply"
+              if ! grep -q "^These patches do not apply" patches.log; then what="the patch check did not finish"; fi
+            else
+              what="the build failed"
+            fi
+            title="Monthly mpv update ($BRANCH): $what"
+            {
+              echo "**Do not merge: $what.** See $RUN"
+              echo "What to do: UPDATING.md, step 1."
+              if [ "$PATCHES" != success ] && [ -s patches.log ]; then
+                echo
+                echo '```'
+                grep -v "^Receiving objects\|^Updating files\|^remote:" patches.log | tail -n 40
+                echo '```'
+              fi
+            } > body.md
+          fi
+          { echo; cat pr-body.md; } >> body.md
+
+          pull_request () {
+            [ -n "$BRANCH" ] || return 1
+            local number draft
+            number=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number // ""') || return 1
+            if [ -n "$number" ]; then
+              gh api -X PATCH "repos/$GH_REPO/pulls/$number" -f title="$title" -F body=@body.md --silent || return 1
+              if [ $state = ready ]; then
+                gh pr ready "$number" || echo "::warning::Pull request $number may still be a draft: mark it ready by hand."
+              fi
+              echo "Updated pull request $number."
+              return 0
+            fi
+            draft=
+            if [ $state = failed ]; then draft=--draft; fi
+            gh pr create --head "$BRANCH" --base main --title "$title" --body-file body.md $draft
+          }
+
+          issue () {
+            local name number
+            name="Monthly mpv update failed ($(date -u +%Y-%m))"
+            number=$(gh issue list --state open --limit 200 --json number,title -q "[.[] | select(.title == \"$name\") | .number][0] // \"\"") || return 1
+            if [ -n "$number" ]; then
+              gh api -X PATCH "repos/$GH_REPO/issues/$number" -F body=@body.md --silent
+            else
+              gh issue create --title "$name" --body-file body.md
+            fi
+          }
+
+          if ! pull_request; then
+            issue
+            state=failed
+          fi
+          # The run stays red for a failed month, also when only the patch check failed.
+          [ $state = ready ]
