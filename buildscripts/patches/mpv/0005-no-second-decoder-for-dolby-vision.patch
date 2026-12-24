@@ -1,0 +1,43 @@
+OwnTV: decode only the base layer of a two-layer Dolby Vision video (profile 7).
+
+mpv splits the enhancement layer of a profile 7 file (UHD Blu-ray) into a stream of its own and opens
+a second decoder for it. On Android both decoders want the same surface: the TCL refused the second
+one and then showed 7-8 pictures a second instead of 24, with the sound running ahead; the phone
+refused it too. Nothing on Android's direct path could merge the two pictures anyway. Now the
+enhancement layer gets no decoder and its packets are not queued; the base layer is an ordinary
+HDR10 picture, and an HEVC decoder skips the enhancement data inside it, as it did before mpv split it.
+
+A tile grid (HEIC), whose parts a filter graph puts together, is left alone.
+
+Drop it if mpv can be told not to pair the layers. Test: a profile 7 .mkv on mpv plays at its full
+rate with one MediaCodec started; profile 5 and 8 files are unchanged.
+
+diff --git a/demux/demux.c b/demux/demux.c
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -4310,6 +4310,11 @@ static bool select_dependent_tracks(struct demux_internal *in,
+         for (int i = 0; i < stream->group->num_members; i++) {
+             struct sh_stream *m = stream->group->members[i];
+             mp_assert(m);
++            // OwnTV: an enhancement layer nobody decodes must not fill the queue.
++            // (A tile grid's members are merged by its lavfi graph and stay.)
++            if (m->type == STREAM_VIDEO && stream->type == STREAM_VIDEO &&
++                !stream->group->lavfi_graph)
++                continue;
+             if (m != stream && m->dependent_track)
+                 changed |= select_track(in, m, ref_pts, selected);
+         }
+diff --git a/demux/stheader.h b/demux/stheader.h
+--- a/demux/stheader.h
++++ b/demux/stheader.h
+@@ -109,6 +109,10 @@ static inline struct sh_stream *sh_stream_dependent_sibling(struct sh_stream *bl
+         return NULL;
+     if (bl->group->num_members != 2)
+         return NULL;
++    // OwnTV: never a second video decoder. No Android decoder path here can merge
++    // the two pictures, and TV chips refuse or starve the second one.
++    if (bl->type == STREAM_VIDEO)
++        return NULL;
+     for (int i = 0; i < bl->group->num_members; i++) {
+         struct sh_stream *m = bl->group->members[i];
+         if (m && m != bl && m->dependent_track && m->type == bl->type)

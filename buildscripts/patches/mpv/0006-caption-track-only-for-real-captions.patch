@@ -1,0 +1,113 @@
+OwnTV: list a closed-caption track only when the video carries CEA-608 captions.
+
+mpv learns of captions from the decoded pictures, and a hardware decoder does not hand them on, so
+OwnTV sets --sub-create-cc-track. That made a caption track for every video at open, and the subtitle
+menu offered "Subtitle 1" on channels and films without any. Now the option makes mpv look for the
+captions in the coded video itself (the ATSC A/53 user data before the first slice; H.264, HEVC and
+MPEG-2 carry the same bytes) and the track is added at the first packet that holds any. The padding
+an encoder sends when there is nothing to say does not count, also when it comes from a decoded picture.
+
+The search reads at most 4 KB per packet, only with the option on and only until a track exists.
+
+Drop it if mpv finds captions in the packets itself. Test: a channel with captions lists the track
+within seconds on the hardware decoder; one without lists none.
+
+diff --git a/demux/demux.c b/demux/demux.c
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -1411,11 +1411,53 @@ static struct sh_stream *demuxer_get_cc_track_locked(struct sh_stream *stream)
+     return sh;
+ }
+ 
++// OwnTV: whether ATSC A/53 caption triplets hold any CEA-608 text or control
++// code. Encoders send the field empty (0x80 0x80 padding) when there are no
++// captions, and CEA-708 alone is nothing the caption decoder can show.
++static bool cc_has_captions(const uint8_t *data, size_t len)
++{
++    for (size_t n = 0; n + 3 <= len; n += 3) {
++        // marker bits, cc_valid, cc_type 0 or 1 (the two CEA-608 fields)
++        if ((data[n] & 0xFE) == 0xFC &&
++            ((data[n + 1] & 0x7F) || (data[n + 2] & 0x7F)))
++            return true;
++    }
++    return false;
++}
++
++// OwnTV: the same for a coded video packet, so that captions are found when the
++// hardware decoder, which does not pass them on, decodes the video. They come
++// before the first slice; only the start of the packet is searched.
++static bool packet_has_captions(const struct demux_packet *dp)
++{
++    static const uint8_t id[] = {'G', 'A', '9', '4', 0x03};
++    const uint8_t *p = dp->buffer;
++    const uint8_t *end = p + MPMIN(dp->len, 4096);
++    while (p && end - p > (ptrdiff_t)sizeof(id) + 2) {
++        p = memchr(p, id[0], end - p - sizeof(id) - 2);
++        if (!p)
++            return false;
++        if (memcmp(p, id, sizeof(id)) == 0) {
++            const uint8_t *cc = p + sizeof(id) + 2; // flags and count, em_data
++            size_t len = (p[sizeof(id)] & 0x1F) * 3;
++            if (cc_has_captions(cc, MPMIN(len, (size_t)(end - cc))))
++                return true;
++        }
++        p++;
++    }
++    return false;
++}
++
+ void demuxer_feed_caption(struct sh_stream *stream, demux_packet_t *dp)
+ {
+     struct demux_internal *in = stream->ds->in;
+ 
+     mp_mutex_lock(&in->lock);
++    if (!stream->ds->cc && !cc_has_captions(dp->buffer, dp->len)) {
++        mp_mutex_unlock(&in->lock);
++        talloc_free(dp);
++        return;
++    }
+     struct sh_stream *sh = demuxer_get_cc_track_locked(stream);
+     if (!sh) {
+         mp_mutex_unlock(&in->lock);
+@@ -2440,7 +2482,11 @@ static bool read_packet(struct demux_internal *in)
+ 
+     if (pkt) {
+         mp_assert(pkt->stream >= 0 && pkt->stream < in->num_streams);
+-        add_packet_locked(in->streams[pkt->stream], pkt);
++        struct sh_stream *sh = in->streams[pkt->stream];
++        if (in->d_user->opts->create_ccs && sh->type == STREAM_VIDEO &&
++            !sh->attached_picture && !sh->ds->cc && packet_has_captions(pkt))
++            demuxer_get_cc_track_locked(sh);
++        add_packet_locked(sh, pkt);
+     }
+ 
+     if (!in->seeking) {
+@@ -3494,20 +3540,6 @@ void demux_close_stream(struct demuxer *demuxer)
+     in->d_user->stream = NULL;
+ }
+ 
+-static void demux_init_ccs(struct demuxer *demuxer, struct demux_opts *opts)
+-{
+-    struct demux_internal *in = demuxer->in;
+-    if (!opts->create_ccs)
+-        return;
+-    mp_mutex_lock(&in->lock);
+-    for (int n = 0; n < in->num_streams; n++) {
+-        struct sh_stream *sh = in->streams[n];
+-        if (sh->type == STREAM_VIDEO && !sh->attached_picture)
+-            demuxer_get_cc_track_locked(sh);
+-    }
+-    mp_mutex_unlock(&in->lock);
+-}
+-
+ // Return whether "heavy" caching on this stream is enabled. By default, this
+ // corresponds to whether the source stream is considered in the network. The
+ // only effect should be adjusting display behavior (of cache stats etc.), and
+@@ -3623,7 +3655,6 @@ static struct demuxer *open_given_type(struct mpv_global *global,
+             in->d_thread->partially_seekable = true;
+         }
+         demux_init_cuesheet(in->d_thread);
+-        demux_init_ccs(demuxer, opts);
+         demux_convert_tags_charset(in->d_thread);
+         demux_copy(in->d_user, in->d_thread);
+         in->duration = in->d_thread->duration;

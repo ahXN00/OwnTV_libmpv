@@ -1,0 +1,28 @@
+OwnTV: do not open MediaCodec for an MPEG-4 stream whose size is unknown.
+
+An AVI of the DivX kind may reach the decoder before its size is known. MediaCodec was then configured
+with 0x0: it took the data and never gave a picture, and the player spent 7-9 s on retries before
+software decoding took over (TCL and a phone alike). Refusing at once makes that switch immediate.
+Every other codec keeps its behaviour: their decoders read the size from the stream.
+
+Test: such a file on mpv shows its picture within about 2 s, in software; an MPEG-4 file that states
+its size still opens in hardware.
+
+diff --git a/libavcodec/mediacodecdec.c b/libavcodec/mediacodecdec.c
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -434,6 +434,14 @@ static av_cold int mediacodec_decode_init(AVCodecContext *avctx)
+ #endif
+ #if CONFIG_MPEG4_MEDIACODEC_DECODER
+     case AV_CODEC_ID_MPEG4:
++        /* OwnTV: the container did not state the picture size. A decoder opened with 0x0 takes the
++         * input and never gives a picture; failing here lets software take over at once. */
++        if (avctx->width <= 0 || avctx->height <= 0) {
++            av_log(avctx, AV_LOG_WARNING, "MPEG-4 without a picture size, not using MediaCodec\n");
++            ret = AVERROR(ENOSYS);
++            goto done;
++        }
++
+         codec_mime = "video/mp4v-es",
+ 
+         ret = common_set_extradata(avctx, format);

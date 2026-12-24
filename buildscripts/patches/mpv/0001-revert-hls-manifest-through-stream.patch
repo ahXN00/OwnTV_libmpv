@@ -1,9 +1,12 @@
 OwnTV: revert mpv 13a4bfbc1 "demux_lavf: read HLS and DASH manifests through the stream".
 
 With it, mpv fetches the HLS/DASH playlist itself and FFmpeg only opens the segments, so FFmpeg
-never sees the playlist response (cookies, redirect-bound tokens) and IPTV panels that tie segment
-access to it answer 403 Forbidden on every segment. Found on the TCL, 2026-09-25 (B4U Music; the same
-channel plays on ExoPlayer and on mpv 0.41.0). Drop this patch once upstream fixes it — UPDATING.md.
+never sees the playlist's response. Two things went wrong on IPTV panels:
+- the playlist was moved by a redirect, and the segments were asked for next to the old address.
+  mpv has fixed this one (3c1e06e0b, in the pin);
+- the panel sets a cookie with the playlist and wants it back with every segment. This still fails:
+  every segment answers 403 Forbidden, checked with this patch taken out.
+Drop it once an HLS stream whose segments need the playlist's cookie plays without it - UPDATING.md.
 
 diff --git a/demux/demux_lavf.c b/demux/demux_lavf.c
 index 9536e62d8..a5707817b 100644
