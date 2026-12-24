@@ -205,14 +205,6 @@ class MPVLib private constructor(nativePtr: Long) {
         }
     }
 
-    /** Called from native code just before [event] for `MPV_EVENT_END_FILE`; see [MpvEndFileReason]. */
-    fun endFile(reason: Int, error: Int) {
-        synchronized(observers) {
-            for (o in observers)
-                o.endFile(reason, error)
-        }
-    }
-
     fun addLogObserver(o: LogObserver) {
         synchronized(logObservers) {
             logObservers.add(o)

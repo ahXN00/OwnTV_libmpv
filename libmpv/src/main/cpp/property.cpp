@@ -48,7 +48,8 @@ static int common_get_property(JNIEnv *env, mpv_handle* mpv, jstring jproperty, 
 
     const char *prop = env->GetStringUTFChars(jproperty, nullptr);
     int result = mpv_get_property(mpv, prop, format, output);
-    if (result < 0)
+    // Unavailable is an answer, not a fault: no file is open, or it has no such value.
+    if (result < 0 && result != MPV_ERROR_PROPERTY_UNAVAILABLE)
         ALOGE("mpv_get_property(%s) format %d returned error %s", prop, format, mpv_error_string(result));
     env->ReleaseStringUTFChars(jproperty, prop);
 
