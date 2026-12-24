@@ -8,6 +8,18 @@
 > (community contributors), each left out when empty. The detail is in the commit itself. Sections
 > before 2026.12.0 keep their old form.
 
+## Unreleased
+
+### ✨ New features
+- **Reproducible builds, and a monthly update that says why it failed** `8d41dc07`
+- **Update Gradle to v9.9.4** `ae1cf7da`
+
+### 🐛 Fixes
+- **Dolby Vision profile 7, DivX without a size and false caption tracks** `03e2112a`
+- **Change the video surface in one step, with no moment without a window** `41b2898d`
+
+**Closed:** PRs #26
+
 ## 2026.12.1 — 2026-12-17
 
 ### ✨ New features
