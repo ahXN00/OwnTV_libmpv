@@ -37,8 +37,8 @@ v_mbedtls=3.6.8
 c_mbedtls=82e69999f91126589a28b70dd75b69fbcabe2711
 v_libplacebo=7.387.0
 c_libplacebo=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
-v_dav1d=1.5.5
-c_dav1d=6c7bee685677fd997a431302be4fea8ea4017606
+v_dav1d=1.6.0
+c_dav1d=fea5342874fecce9020b0580073962b1e4999b15
 v_ffmpeg=9.1
 c_ffmpeg=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 # mpv is pinned to a commit on master, not a release tag: mpv makes no point releases, so every fix
