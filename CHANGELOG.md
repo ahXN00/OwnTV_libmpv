@@ -13,6 +13,7 @@
 ### ✨ New features
 - **Reproducible builds, and a monthly update that says why it failed** `8d41dc07`
 - **Update Gradle to v9.9.4** `ae1cf7da`
+- **Teletext subtitles of TV channels work** `f3989c44`
 
 ### 🐛 Fixes
 - **Dolby Vision profile 7, DivX without a size and false caption tracks** `03e2112a`
