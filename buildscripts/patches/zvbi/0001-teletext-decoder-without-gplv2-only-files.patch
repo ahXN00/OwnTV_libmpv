@@ -1,0 +1,224 @@
+Only the teletext decoder, without the files that are GPLv2 only.
+
+zvbi is LGPL 2 or later, but src/packet-830.* and src/pdc.* are "GNU General Public License version 2"
+with no later version. FFmpeg and mpv are built here under GPL version 3, and code that is GPLv2 only
+may not go into such a binary. Found by reading every file header: zvbi's own build links both, always.
+They decode the broadcaster's clock and the video recorder's programme code, which nothing here asks for.
+
+  * network.h: the plain PDC types the rest of the library names, as the LGPL header libzvbi.h has them.
+  * event.h, vbi.h, vps.h: take them from there, not from pdc.h.
+  * packet.c: packet 8/30 no longer sends the two events those files decoded.
+  * teletext.c: stand-ins for the two page renderers. The real ones (exp-txt.c, exp-gfx.c) need iconv,
+    which Android has from API 28 only (minSdk is 26), the whole export module and fonts that are generated
+    by a program at build time. mpv asks FFmpeg's decoder for txt_format=ass, which uses neither.
+
+buildscripts/scripts/zvbi.sh compiles the listed files only. On a zvbi update, read the headers of those
+files again. Keep this patch for as long as the two files say "version 2" only.
+
+diff --git a/src/event.h b/src/event.h
+index 3089d0c..6f46557 100644
+--- a/src/event.h
++++ b/src/event.h
+@@ -25,7 +25,7 @@
+ #define EVENT_H
+ 
+ #include "bcd.h"
+-#include "pdc.h"
++#include "network.h"		/* vbi_program_id */
+ 
+ #ifndef VBI_DECODER
+ #define VBI_DECODER
+diff --git a/src/network.h b/src/network.h
+index 678359e..1a33808 100644
+--- a/src/network.h
++++ b/src/network.h
+@@ -86,6 +86,54 @@ typedef enum {
+ 	VBI_CNI_TYPE_PDC_B
+ } vbi_cni_type;
+ 
++/* The PDC types as libzvbi.h declares them. pdc.h itself is GPLv2 only. */
++
++typedef unsigned int vbi_pil;
++
++typedef enum {
++	VBI_PID_CHANNEL_LCI_0 = 0,
++	VBI_PID_CHANNEL_LCI_1,
++	VBI_PID_CHANNEL_LCI_2,
++	VBI_PID_CHANNEL_LCI_3,
++	VBI_PID_CHANNEL_VPS,
++	VBI_PID_CHANNEL_PDC_DESCRIPTOR,
++	VBI_PID_CHANNEL_XDS_CURRENT,
++	VBI_PID_CHANNEL_XDS_FUTURE,
++	VBI_MAX_PID_CHANNELS
++} vbi_pid_channel;
++
++typedef enum {
++	VBI_PCS_AUDIO_UNKNOWN = 0,
++	VBI_PCS_AUDIO_MONO,
++	VBI_PCS_AUDIO_STEREO,
++	VBI_PCS_AUDIO_BILINGUAL
++} vbi_pcs_audio;
++
++typedef struct {
++	vbi_pid_channel			channel;
++
++	vbi_cni_type			cni_type;
++
++	unsigned int			cni;
++
++	vbi_pil				pil;
++
++	vbi_bool			luf;
++
++	vbi_bool			mi;
++
++	vbi_bool			prf;
++
++	vbi_pcs_audio			pcs_audio;
++
++	unsigned int			pty;
++
++	vbi_bool			tape_delayed;
++
++	void *				_reserved2[2];
++	int				_reserved3[4];
++} vbi_program_id;
++
+ /* Private */
+ 
+ VBI_END_DECLS
+diff --git a/src/packet.c b/src/packet.c
+index 400684b..c89d5ee 100644
+--- a/src/packet.c
++++ b/src/packet.c
+@@ -44,7 +44,6 @@
+ #include "vps.h"
+ #include "vbi.h"
+ #include "cache-priv.h"
+-#include "packet-830.h"
+ 
+ #ifndef FPC
+ #  define FPC 0
+@@ -2140,45 +2139,8 @@ parse_8_30(vbi_decoder *vbi, uint8_t *buffer, int packet)
+ 			return FALSE;
+ 	}
+ 
+-	if (designation < 2) {
+-		/* 8/30 format 1 */
+-
+-		if (vbi->event_mask & VBI_EVENT_LOCAL_TIME) {
+-			vbi_local_time lt;
+-			vbi_event e;
+-
+-			CLEAR (e);
+-
+-			if (!vbi_decode_teletext_8301_local_time
+-			    (&lt.time, &lt.seconds_east, buffer))
+-				return FALSE;
+-
+-			lt.seconds_east_valid = TRUE;
+-			lt.dst_state = VBI_DST_INCLUDED;
+-
+-			e.type = VBI_EVENT_LOCAL_TIME;
+-			e.ev.local_time	= &lt;
+-
+-			vbi_send_event (vbi, &e);
+-		}
+-	} else {
+-		/* 8/30 format 2 */
+-
+-		if (vbi->event_mask & VBI_EVENT_PROG_ID) {
+-			vbi_program_id pid;
+-			vbi_event e;
+-			
+-			if (!vbi_decode_teletext_8302_pdc (&pid, buffer))
+-				return FALSE;
+-
+-			CLEAR (e);
+-
+-			e.type = VBI_EVENT_PROG_ID;
+-			e.ev.prog_id = &pid;
+-
+-			vbi_send_event (vbi, &e);
+-		}
+-	}
++	/* No VBI_EVENT_LOCAL_TIME and VBI_EVENT_PROG_ID: their decoders are
++	   GPLv2 only and not part of this build. */
+ 
+ 	return TRUE;
+ }
+diff --git a/src/teletext.c b/src/teletext.c
+index e6145e8..c4c9125 100644
+--- a/src/teletext.c
++++ b/src/teletext.c
+@@ -2897,6 +2897,44 @@ vbi_fetch_vt_page(vbi_decoder *vbi, vbi_page *pg,
+ 	}
+ }
+ 
++/*
++ * This build has no page renderer: FFmpeg formats the subtitles itself
++ * (txt_format=ass) and only links against these two. "text" ends in FFmpeg's
++ * "vbi_print error", "bitmap" in a page with nothing on it.
++ */
++
++int
++vbi_print_page_region		(vbi_page *		pg,
++				 char *			buf,
++				 int			size,
++				 const char *		format,
++				 vbi_bool		table,
++				 vbi_bool		rtl,
++				 int			column,
++				 int			row,
++				 int			width,
++				 int			height)
++{
++	return 0;
++}
++
++void
++vbi_draw_vt_page_region		(vbi_page *		pg,
++				 vbi_pixfmt		fmt,
++				 void *			canvas,
++				 int			rowstride,
++				 int			column,
++				 int			row,
++				 int			width,
++				 int			height,
++				 int			reveal,
++				 int			flash_on)
++{
++	/* 12 x 10 pixels a character; 8 is the palette's transparent black. */
++	if (VBI_PIXFMT_PAL8 == fmt && rowstride > 0)
++		memset (canvas, 8, rowstride * height * 10);
++}
++
+ /*
+ Local variables:
+ c-set-style: K&R
+diff --git a/src/vbi.h b/src/vbi.h
+index 1ee959f..1b622a6 100644
+--- a/src/vbi.h
++++ b/src/vbi.h
+@@ -36,7 +36,7 @@
+ #include "cache-priv.h"
+ #include "trigger.h"
+ #include "pfc_demux.h"
+-#include "pdc.h"
++#include "network.h"		/* vbi_program_id */
+ 
+ struct event_handler {
+ 	struct event_handler *	next;
+diff --git a/src/vps.h b/src/vps.h
+index 80b88d2..b35dfce 100644
+--- a/src/vps.h
++++ b/src/vps.h
+@@ -26,7 +26,7 @@
+ 
+ #include <inttypes.h>		/* uint8_t */
+ #include "macros.h"
+-#include "pdc.h"		/* vbi_program_id */
++#include "network.h"		/* vbi_program_id */
+ 
+ VBI_BEGIN_DECLS
+ 

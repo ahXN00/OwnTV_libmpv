@@ -39,6 +39,8 @@ v_libplacebo=7.387.0
 c_libplacebo=275f7dea27924cdd34ab2e6c20e448b6bc4fab65
 v_dav1d=1.5.5
 c_dav1d=6c7bee685677fd997a431302be4fea8ea4017606
+v_zvbi=0.2.47
+c_zvbi=a6d4b371440e1e43952b8cb2fab0050f1249e23a
 v_ffmpeg=9.1
 c_ffmpeg=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 # mpv is pinned to a commit on master, not a release tag: mpv makes no point releases, so every fix
@@ -51,7 +53,8 @@ v_mpv=6a981983120a7008d206bfd754837749ab8ea128
 
 dep_mbedtls=()
 dep_dav1d=()
-dep_ffmpeg=(mbedtls dav1d libxml2)
+dep_zvbi=()
+dep_ffmpeg=(mbedtls dav1d libxml2 zvbi)
 dep_freetype2=()
 dep_fontconfig=(libxml2 freetype)
 dep_fribidi=()

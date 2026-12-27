@@ -84,7 +84,7 @@ jobs:
           IN_CI: 1
         run: |
           {
-            ./include/download-deps.sh ffmpeg mpv
+            ./include/download-deps.sh ffmpeg mpv zvbi
             ./patch.sh --check
           } 2>&1 | tee /tmp/patches.log
 

@@ -1,0 +1,210 @@
+Teletext subtitles as text, and one track for each with its own language.
+
+mpv took lavc's teletext pages as pictures first (sd_lavc), so sub-text stayed empty and no --sub-* option
+applied; the zvbi in this build draws no pictures either (patches/zvbi/0001). sd_lavc now leaves teletext to
+sd_ass, which asks lavc for txt_format=ass. The speakers' colours stay. (--sub-lavc-o=txt_format=ass does the
+same, but logs an error for every other subtitle decoder, which has no such option.)
+
+A teletext stream (PID) of a European channel carries the news pages and the subtitles alike, and often the
+subtitles of several languages. The PMT's teletext descriptor lists the pages with their type and language.
+lavf makes one stream of it with the language "dan,swe,nor,fin", so:
+
+  * --slang never matched: mpv compares the whole string with one language.
+  * the subtitle pages of all languages were decoded into one track and replaced each other on screen.
+  * a stream with news pages only was offered as a subtitle that never shows anything.
+
+demux_lavf now reads the descriptor and lists one track for each subtitle page (type 2, and type 5 for the
+hard of hearing, flagged so and listed last), and none for a stream that has no such page. Without a
+descriptor nothing changes. A single subtitle page is still found by its "subtitle" mark, not by its number,
+so a wrong number in the PMT does no harm; only with several is the number used. The packets of a stream go
+to one of its tracks: --secondary-sid with another language of the same stream shows nothing.
+
+Found while adding zvbi (the teletext decoder). Drop it if mpv lists teletext subtitles one by one itself.
+
+diff --git a/demux/demux_lavf.c b/demux/demux_lavf.c
+index 25b73e88b..4b6fdc7fa 100644
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -235,6 +235,9 @@ struct stream_info {
+     double highest_pts;
+     double ts_offset;
+     struct mp_dovi_split *dovi_split;
++    // DVB teletext with several subtitle pages: the tracks of the 2nd and later ones
++    struct sh_stream **ttx_tracks;
++    int num_ttx_tracks;
+ };
+ 
+ struct avio_cookie {
+@@ -653,10 +656,68 @@ static void select_tracks(struct demuxer *demuxer, int start)
+             if (el && demux_stream_is_selected(el))
+                 selected = true;
+         }
++        for (int t = 0; t < priv->streams[n]->num_ttx_tracks; t++)
++            selected |= demux_stream_is_selected(priv->streams[n]->ttx_tracks[t]);
+         st->discard = selected ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+     }
+ }
+ 
++struct ttx_page {
++    uint8_t id[2];          // type and magazine, page: as in the descriptor
++    char lang[4];
++    bool hearing_impaired;
++};
++
++// The subtitle pages the PMT's teletext descriptor announces, those for the hard of hearing last.
++// Returns -1 if there is no descriptor to tell. lavf hands it over as two bytes a page (extradata) and
++// "lng,lng,..." (language).
++static int get_ttx_subtitle_pages(AVStream *st, struct ttx_page **out)
++{
++    AVCodecParameters *codec = st->codecpar;
++    int num = codec->extradata_size / 2;
++    if (!codec->extradata || !num)
++        return -1;
++    AVDictionaryEntry *lang = av_dict_get(st->metadata, "language", NULL, 0);
++    bool langs_ok = lang && strlen(lang->value) == num * 4 - 1;
++    int num_out = 0;
++    for (int hearing_impaired = 0; hearing_impaired < 2; hearing_impaired++) {
++        for (int n = 0; n < num; n++) {
++            const uint8_t *id = codec->extradata + n * 2;
++            if (id[0] >> 3 != (hearing_impaired ? 0x05 : 0x02))
++                continue;
++            bool known = false;
++            for (int k = 0; k < num_out; k++)
++                known |= memcmp((*out)[k].id, id, 2) == 0;
++            if (known)
++                continue;
++            struct ttx_page page = {.id = {id[0], id[1]},
++                                    .hearing_impaired = hearing_impaired};
++            if (langs_ok)
++                memcpy(page.lang, lang->value + n * 4, 3);
++            MP_TARRAY_APPEND(NULL, *out, num_out, page);
++        }
++    }
++    return num_out;
++}
++
++// Make a track stand for one subtitle page. If it is the only one of the stream, the decoder
++// takes every page that is marked as a subtitle, also when the PMT gives a wrong number.
++static void set_ttx_page(struct sh_stream *sh, const struct ttx_page *page, bool only)
++{
++    struct mp_codec_params *c = sh->codec;
++    int size = only ? 0 : 2;
++    c->extradata = size ? talloc_memdup(c, (void *)page->id, size) : NULL;
++    c->extradata_size = size;
++    if (c->lav_codecpar) {
++        if (size)
++            memcpy(c->lav_codecpar->extradata, page->id, size);
++        c->lav_codecpar->extradata_size = size;
++    }
++    sh->lang = page->lang[0] && strcmp(page->lang, "und") != 0
++                    ? talloc_strdup(sh, page->lang) : NULL;
++    sh->hearing_impaired_track = page->hearing_impaired;
++}
++
+ static inline const uint8_t *mp_av_stream_get_side_data(const AVStream *st,
+                                                         enum AVPacketSideDataType type)
+ {
+@@ -746,6 +807,8 @@ static void handle_new_stream(demuxer_t *demuxer, int i)
+     struct sh_stream *sh = NULL;
+     AVCodecParameters *codec = st->codecpar;
+     int lavc_delay = codec->initial_padding;
++    struct ttx_page *ttx_pages = NULL;
++    int num_ttx_pages = 0;
+ 
+     switch (codec->codec_type) {
+     case AVMEDIA_TYPE_AUDIO: {
+@@ -838,6 +901,14 @@ static void handle_new_stream(demuxer_t *demuxer, int i)
+         break;
+     }
+     case AVMEDIA_TYPE_SUBTITLE: {
++        if (codec->codec_id == AV_CODEC_ID_DVB_TELETEXT) {
++            num_ttx_pages = get_ttx_subtitle_pages(st, &ttx_pages);
++            if (!num_ttx_pages) {
++                MP_VERBOSE(demuxer, "teletext stream %d has no subtitle page\n", i);
++                break;
++            }
++        }
++
+         sh = demux_alloc_sh_stream(STREAM_SUB);
+ 
+         if (codec->extradata_size) {
+@@ -926,8 +997,28 @@ static void handle_new_stream(demuxer_t *demuxer, int i)
+             MP_TARRAY_APPEND(sh, sh->program_ids, sh->num_program_ids, prog->id);
+         sh->missing_timestamps = !!(priv->avif_flags & AVFMT_NOTIMESTAMPS);
+         mp_tags_move_from_av_dictionary(sh->tags, &st->metadata);
++        if (num_ttx_pages > 0)
++            set_ttx_page(sh, &ttx_pages[0], num_ttx_pages == 1);
+         demux_add_sh_stream(demuxer, sh);
+ 
++        for (int n = 1; n < num_ttx_pages; n++) {
++            struct sh_stream *sub = demux_alloc_sh_stream(STREAM_SUB);
++            sub->ff_index = sh->ff_index;
++            sub->demuxer_id = sh->demuxer_id;
++            mp_codec_info_from_avcodecpar(codec, sub->codec);
++            sub->codec->codec_tag = sh->codec->codec_tag;
++            sub->codec->native_tb_num = sh->codec->native_tb_num;
++            sub->codec->native_tb_den = sh->codec->native_tb_den;
++            sub->codec->duration = sh->codec->duration;
++            for (int p = 0; p < sh->num_program_ids; p++)
++                MP_TARRAY_APPEND(sub, sub->program_ids, sub->num_program_ids, sh->program_ids[p]);
++            sub->hls_bitrate = sh->hls_bitrate;
++            sub->missing_timestamps = sh->missing_timestamps;
++            set_ttx_page(sub, &ttx_pages[n], false);
++            demux_add_sh_stream(demuxer, sub);
++            MP_TARRAY_APPEND(info, info->ttx_tracks, info->num_ttx_tracks, sub);
++        }
++
+         // DVD routes the menu's button-graphics through an SPU
+         // substream lavf only discovers once the first SPU PES arrives
+         // mid-playback. Select it immediately to avoid missing menu highlights.
+@@ -954,6 +1045,7 @@ static void handle_new_stream(demuxer_t *demuxer, int i)
+         }
+     }
+ 
++    talloc_free(ttx_pages);
+     select_tracks(demuxer, i);
+ }
+ 
+@@ -1796,6 +1888,9 @@ static bool demux_lavf_read_packet(struct demuxer *demux,
+     struct sh_stream *split_el = info->dovi_split
+                                     ? mp_dovi_split_el_stream(info->dovi_split)
+                                     : NULL;
++    // Several tracks can share a teletext stream; the packet goes to the one that is on.
++    for (int n = 0; n < info->num_ttx_tracks && !demux_stream_is_selected(stream); n++)
++        stream = info->ttx_tracks[n];
+     bool need_for_split = split_el && demux_stream_is_selected(split_el);
+     if (!demux_stream_is_selected(stream) && !need_for_split) {
+         av_packet_free(&pkt);
+diff --git a/sub/lavc_conv.c b/sub/lavc_conv.c
+index da2103399..fcd6a8e31 100644
+--- a/sub/lavc_conv.c
++++ b/sub/lavc_conv.c
+@@ -253,7 +253,14 @@ char **lavc_conv_decode(struct lavc_conv *priv, struct demux_packet *packet,
+ 
+     if (avctx->codec_id == AV_CODEC_ID_DVB_TELETEXT) {
+         if (!priv->opts->teletext_page) {
+-            av_opt_set(avctx, "txt_page", "subtitle", AV_OPT_SEARCH_CHILDREN);
++            char page[16] = "subtitle";
++            // demux_lavf leaves one page in the extradata if the stream has several subtitles
++            if (avctx->extradata_size == 2) {
++                int magazine = avctx->extradata[0] & 7;
++                snprintf(page, sizeof(page), "%d%02x", magazine ? magazine : 8,
++                         avctx->extradata[1]);
++            }
++            av_opt_set(avctx, "txt_page", page, AV_OPT_SEARCH_CHILDREN);
+             priv->styled = false;
+         } else if (priv->opts->teletext_page == -1) {
+             av_opt_set(avctx, "txt_page", "*", AV_OPT_SEARCH_CHILDREN);
+diff --git a/sub/sd_lavc.c b/sub/sd_lavc.c
+index ce9416e8d..f7d80685a 100644
+--- a/sub/sd_lavc.c
++++ b/sub/sd_lavc.c
+@@ -85,7 +85,7 @@ static int init(struct sd *sd)
+     // Supported codecs must be known to decode to paletted bitmaps
+     switch (cid) {
+     case AV_CODEC_ID_DVB_SUBTITLE:
+-    case AV_CODEC_ID_DVB_TELETEXT:
++    // Not AV_CODEC_ID_DVB_TELETEXT: always text, by sd_ass
+     case AV_CODEC_ID_HDMV_PGS_SUBTITLE:
+     case AV_CODEC_ID_XSUB:
+     case AV_CODEC_ID_DVD_SUBTITLE:

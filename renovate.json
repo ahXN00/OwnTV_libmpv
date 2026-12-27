@@ -133,6 +133,18 @@
         "/^buildscripts/include/depinfo\\.sh$/"
       ],
       "matchStrings": [
+        "v_zvbi=(?<currentValue>.*?)\\nc_zvbi=(?<currentDigest>[0-9a-f]{40})\\n"
+      ],
+      "datasourceTemplate": "github-tags",
+      "packageNameTemplate": "zapping-vbi/zvbi",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^buildscripts/include/depinfo\\.sh$/"
+      ],
+      "matchStrings": [
         "v_ffmpeg=(?<currentValue>.*?)\\nc_ffmpeg=(?<currentDigest>[0-9a-f]{40})\\n"
       ],
       "datasourceTemplate": "github-tags",

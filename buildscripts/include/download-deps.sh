@@ -57,6 +57,7 @@ mkdir -p deps && cd deps
 
 clone mbedtls $c_mbedtls --depth 1 --branch v$v_mbedtls --recurse-submodules https://github.com/Mbed-TLS/mbedtls.git
 clone dav1d $c_dav1d --depth 1 --branch $v_dav1d https://code.videolan.org/videolan/dav1d.git
+clone zvbi $c_zvbi --depth 1 --branch v$v_zvbi https://github.com/zapping-vbi/zvbi.git
 clone ffmpeg $c_ffmpeg --depth 1 --branch n$v_ffmpeg https://github.com/FFmpeg/FFmpeg.git
 clone freetype $c_freetype --depth 1 --branch VER-$v_freetype https://gitlab.freedesktop.org/freetype/freetype.git
 clone fribidi $c_fribidi --depth 1 --branch v$v_fribidi https://github.com/fribidi/fribidi.git

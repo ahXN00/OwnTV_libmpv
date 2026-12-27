@@ -66,6 +66,7 @@ Scan to join from your phone:
 | **The newest mpv.** mpv makes no bug-fix releases; every fix after a release is only on its main branch | 0.41.0 (December 2025) | **newest main branch, checked and updated every month** |
 | **Interlaced TV channels without comb lines** (mpv's automatic deinterlacing) | ❌ does not work — the needed FFmpeg filter is missing | ✅ works |
 | **Night mode and volume levelling on the mpv player** | ❌ plays silence — FFmpeg filters are missing | ✅ works |
+| **Teletext subtitles** of European TV channels | ❌ the decoder is missing | ✅ works |
 | **Recovery from a frozen stream** — OwnTV starts a fresh player while the frozen one is still shutting down | ✅ | ✅ (same code as upstream) |
 | **Newest FFmpeg** (the part that opens and decodes the streams) | 8.1 | **9.1** |
 | **Rebuildable exactly** — every ingredient pinned to a fixed version | ✅ | ✅ |
@@ -79,11 +80,12 @@ The "ours" column changes with every release — update it in the same commit as
 
 | | Official mpv | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
 |---|---|---|---|
-| mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), six carried patches |
+| mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), eight carried patches |
 | FFmpeg | — (newest FFmpeg release: 9.1) | 8.1 | **9.1**, eight carried patches |
 | FFmpeg filters | — | none | **29, allowlisted** (deinterlace, rotation, audio dynamics, EQ + plumbing) |
 | FFmpeg muxers / encoders | — | none / none | mpegts, matroska / none |
 | libplacebo · libass · dav1d | — | 7.360.1 · 0.17.4 · 1.5.3 | 7.387.0 · 0.17.5 · 1.5.5 |
+| zvbi (teletext subtitles) | — | none | **0.2.47**, teletext decoder only, one carried patch |
 | Several instances at once | — | yes | yes (same JNI) |
 | ABIs | — | armeabi-v7a, arm64-v8a, x86, x86_64 | armeabi-v7a, arm64-v8a, x86_64 |
 | Published as | — | `dev.jdtech.mpv:libmpv` (Maven Central) | `tv.own.owntv:libmpv` (OwnTV Maven, no login) |
@@ -94,15 +96,18 @@ The "ours" column changes with every release — update it in the same commit as
 Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/include/depinfo.sh).
 
 - **mpv** — a pinned commit on `master` (`v_mpv`), built with libass and libplacebo; no Lua, no libavdevice, no libcurl,
-  no Vulkan. OwnTV carries six patches on top ([`buildscripts/patches/mpv/`](buildscripts/patches/mpv)).
+  no Vulkan. OwnTV carries eight patches on top ([`buildscripts/patches/mpv/`](buildscripts/patches/mpv)).
 - **FFmpeg** — a release tag (`v_ffmpeg`), `--enable-gpl --enable-version3`, MediaCodec + JNI,
-  mbedTLS, dav1d, libxml2 (DASH), eight carried patches (MediaCodec and HTTP)
+  mbedTLS, dav1d, libxml2 (DASH), zvbi (teletext subtitles), eight carried patches (MediaCodec and HTTP)
   ([`buildscripts/patches/ffmpeg/`](buildscripts/patches/ffmpeg)). **No encoders.** Muxers: `mpegts` and `matroska` only, so mpv's
   `stream-record` can write what it is already playing. Filters: the allowlist in
   [`buildscripts/scripts/ffmpeg.sh`](buildscripts/scripts/ffmpeg.sh), each commented with who needs it.
   Trimmed by denylists in the same file: video/image decoders IPTV never meets (games, screen capture,
   editing intermediates, still images) and unused protocols; no libavdevice. Every audio and subtitle
   decoder stays.
+- **zvbi** — only the teletext decoder (`v_zvbi`), twelve source files under LGPL 2 or later. Its GPLv2-only
+  files, which a GPLv3 binary may not contain, and everything else (capture, export) are left out
+  ([`buildscripts/patches/zvbi/`](buildscripts/patches/zvbi)).
 - **`libowntvffmpeg.so`** — ExoPlayer's FFmpeg audio decoder (Media3 1.11.1's `ffmpeg_jni.cc`) on this
   same FFmpeg, so OwnTV ships one FFmpeg. Its Java half lives in OwnTV_Core (`tv.own.owntv.player.ffmpeg`).
 - **Hardening** — every native library is built with `-fstack-protector-strong -D_FORTIFY_SOURCE=2`
@@ -129,6 +134,8 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 | `buildscripts/patches/mpv/0004-no-wait-keyframe-on-a-software-decoder.patch` | the catch-up option `wait_keyframe` is left out when mpv falls back to its software decoder, which has no such option (no false error in the log) |
 | `buildscripts/patches/mpv/0005-no-second-decoder-for-dolby-vision.patch` | a two-layer Dolby Vision film (profile 7) plays its HDR10 base layer on one decoder instead of asking the TV for two |
 | `buildscripts/patches/mpv/0006-caption-track-only-for-real-captions.patch` | a closed-caption track is listed only when the video carries captions, also on the hardware decoder |
+| `buildscripts/patches/mpv/0007-teletext-as-text-one-track-per-subtitle.patch` | teletext subtitles arrive as text (the user's size and colour apply), one track for each language; a stream with news pages only is not listed |
+| `buildscripts/patches/mpv/0008-an-empty-teletext-page-ends-the-subtitle.patch` | a teletext subtitle disappears in a pause instead of staying until the next line |
 | `buildscripts/patches/ffmpeg/0001-…`, `0002-…` | a MediaCodec decoder that stalls (Realtek, TCL) fails after 3 s of one unbroken stall instead of locking the player; mpv then decodes in software |
 | `buildscripts/patches/ffmpeg/0003-http-a-finished-chunked-body-is-not-premature.patch` | HLS with chunked playlists opens instead of re-fetching a complete playlist until the open times out |
 | `buildscripts/patches/ffmpeg/0004-mediacodec-open-the-decoder-adaptive.patch` | H.264 above 30 fps plays at full rate on the TCL (the decoder is opened with max-width/max-height, as ExoPlayer does) |
@@ -136,6 +143,7 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 | `buildscripts/patches/ffmpeg/0006-mediacodec-wait-for-the-first-keyframe.patch` | new decoder option `wait_keyframe`: a catch-up archive that starts mid-GOP stays on the hardware decoder |
 | `buildscripts/patches/ffmpeg/0007-mediacodec-dolby-vision-profile-5.patch` | a Dolby Vision profile 5 stream opens on the device's Dolby Vision decoder (correct colours instead of green/purple) |
 | `buildscripts/patches/ffmpeg/0008-mediacodec-mpeg4-without-a-size.patch` | an MPEG-4 (DivX) stream without a stated size goes to software at once instead of after 7-9 s |
+| `buildscripts/scripts/zvbi.sh`, `buildscripts/patches/zvbi/0001-teletext-decoder-without-gplv2-only-files.patch` | new — teletext subtitles: zvbi's teletext decoder for FFmpeg, without its GPLv2-only files |
 | `libmpv/src/main/cpp/ffmpeg_jni.cc`, `CMakeLists.txt` | new — `libowntvffmpeg.so`, ExoPlayer's FFmpeg audio decoder for OwnTV_Core |
 | `libmpv/src/main/cpp/main.cpp` | mpv's log follows the app's `msg-level` (upstream always asked for verbose) |
 | `libmpv/src/main/cpp/event.cpp`, `jni_utils.*`, `MPVLib.kt` | end of file reaches the app with its reason and error code (`EventObserver.endFile`, no-op by default) |
@@ -242,6 +250,7 @@ This library is a thin layer over other people's excellent work. Thank you to al
 [FriBidi](https://github.com/fribidi/fribidi) ·
 [Fontconfig](https://gitlab.freedesktop.org/fontconfig/fontconfig) ·
 [libxml2](https://gitlab.gnome.org/GNOME/libxml2) ·
+[zvbi](https://github.com/zapping-vbi/zvbi) ·
 [libunibreak](https://github.com/adah1972/libunibreak) — see each project for its own license.
 
 The logo's mpv-style mark is OwnTV's own flat drawing in mpv's colours; mpv's own logo belongs to the
@@ -263,7 +272,7 @@ of the apps built on it are solely responsible for the sources they add.
 The wrapper code (Kotlin, JNI, build scripts) is **MIT** — see [LICENSE](LICENSE), kept from upstream.
 
 The **binaries are GPLv3 as a whole**: FFmpeg is configured with `--enable-gpl --enable-version3` and
-mpv is built with its GPL parts. Anything shipping this AAR ships GPLv3 code and owes its users the
+mpv is built with its GPL parts. zvbi goes in under its LGPL 2-or-later licence. Anything shipping this AAR ships GPLv3 code and owes its users the
 corresponding source: this repository at the release tag plus the pinned upstream sources it names.
 
 ---

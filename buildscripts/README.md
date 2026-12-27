@@ -25,7 +25,7 @@ it; the script still installs the SDK packages it needs.
 ./patch.sh
 ```
 
-Applies OwnTV's patches from `patches/<dependency>/` (eight on FFmpeg, six on mpv — see
+Applies OwnTV's patches from `patches/<dependency>/` (eight on FFmpeg, eight on mpv, one on zvbi — see
 each file's header). It resets each patched dependency to a clean state first, so it is safe to run again.
 `./patch.sh --check` only tries them and names every patch that does not apply.
 

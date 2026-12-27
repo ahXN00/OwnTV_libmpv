@@ -10,7 +10,7 @@ Nothing here is released without a device test on the TV and the phone.
 |---|---|---|
 | mpv master | `v_mpv` (commit) | **`monthly-update.yaml`**, 1st of the month, 06:00 UTC — opens a PR, or a draft PR / issue when it fails |
 | FFmpeg releases (`n9.1.x`, later `n10`) | `v_ffmpeg` + `c_ffmpeg` | Renovate PR (the Renovate app is installed on this repo only, in Interactive mode) |
-| libplacebo, libass, dav1d, mbedTLS, freetype, fribidi, harfbuzz, libunibreak, libxml2, fontconfig | `v_*` + `c_*` (the tag's commit); libunibreak: `sha256_libunibreak` | Renovate PR |
+| libplacebo, libass, dav1d, zvbi, mbedTLS, freetype, fribidi, harfbuzz, libunibreak, libxml2, fontconfig | `v_*` + `c_*` (the tag's commit); libunibreak: `sha256_libunibreak` | Renovate PR |
 | meson, pyelftools | `v_meson`, `v_pyelftools` | Renovate PR |
 | GitHub Actions | a commit in `.github/workflows/`, the version as a comment | Renovate PR, all in one |
 | Gradle / AGP | `gradle/` | Renovate PR |
@@ -29,7 +29,7 @@ On the 1st, **Actions → Monthly mpv update** runs by itself (or run it by hand
   - *a carried patch does not apply*: the PR body names each one; the native build was not started. Refresh
     or drop it (step 3, *Carried patches*) on the update branch and push; the push builds it.
     `buildscripts/patch.sh --check` tries all of them in seconds, after
-    `include/download-deps.sh ffmpeg mpv` (both run from `buildscripts/`, on Linux).
+    `include/download-deps.sh ffmpeg mpv zvbi` (both run from `buildscripts/`, on Linux).
   - *the patch check did not finish*: usually a source host that was down. Run the workflow again.
   - *the build failed*: open the failed *Build the bump* job: usually a new minimum version of a
     dependency (raise it in `depinfo.sh` on the update branch and push) or a meson option renamed in
@@ -56,6 +56,11 @@ cannot fill in:
 *"… is not the source depinfo.sh pins"* on a version nobody bumped means the tag was moved. Find out why
 at the project before pinning the new commit; Renovate is told not to follow such a move. In the WSL
 build, a new `v_meson` or `v_pyelftools` needs the one-time root run of `wsl_build.sh` again.
+
+- **zvbi** is not built as a whole: `buildscripts/scripts/zvbi.sh` compiles only the files FFmpeg's teletext
+  decoder needs, and `patches/zvbi/0001` keeps out two that are **GPLv2 only** (`packet-830`, `pdc`), which our
+  GPLv3 binaries may not contain. On its PR, check that the header of every file in the script's `sources`
+  list still ends in "or (at your option) any later version".
 
 If Renovate is ever removed, check by hand and bump in `depinfo.sh`:
 
@@ -106,8 +111,8 @@ Anything that needs a new setting in OwnTV goes into core in the same update, ne
 
 ### Carried patches
 
-`buildscripts/patches/mpv/` and `buildscripts/patches/ffmpeg/` hold changes OwnTV keeps on top of mpv
-and FFmpeg. A bump on which one does not apply means upstream changed those lines: read the new upstream code — if mpv fixed the problem
+`buildscripts/patches/mpv/`, `buildscripts/patches/ffmpeg/` and `buildscripts/patches/zvbi/` hold changes
+OwnTV keeps on top of mpv, FFmpeg and zvbi. A bump on which one does not apply means upstream changed those lines: read the new upstream code — if mpv fixed the problem
 itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>` in a clone, then
 `git diff`). Each patch file starts with why it exists and how it was found.
 
@@ -147,6 +152,13 @@ itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>
   listed a caption track for every video; now it looks for CEA-608 data in the packets and adds the track
   when there is some. Drop it if mpv does that itself; test: a channel with captions lists the track on
   the hardware decoder, one without lists none.
+- `mpv/0007-teletext-as-text-one-track-per-subtitle.patch` — mpv drew teletext as pictures and made one track of
+  a whole teletext stream, with a language like `dan,swe,nor` that `--slang` never matches. Now it is text (the
+  zvbi build here has no picture renderer), one track per subtitle page of the PMT's teletext descriptor, none
+  for a stream without one. Drop a part once mpv does it itself; test: a channel with several teletext languages
+  lists each one, and each shows only its own text.
+- `mpv/0008-an-empty-teletext-page-ends-the-subtitle.patch` — an empty page means "take the subtitle away", and
+  mpv kept the last line on screen. Drop it once mpv ends the line itself; test: the subtitle goes in a pause.
 - `ffmpeg/0003-http-a-finished-chunked-body-is-not-premature.patch` — with `reconnect_streamed=1` a
   complete chunked HLS playlist was re-fetched until the open timed out. Fixed upstream after 9.1: on
   master (`6865eb18f`) and on `release/9.1` (`19aaa5e6f`; a clean EOF of unknown length is the end). The
@@ -169,6 +181,10 @@ itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>
 - `ffmpeg/0008-mediacodec-mpeg4-without-a-size.patch` — an MPEG-4 stream whose container states no size
   opened MediaCodec with 0x0, which gave no picture for 7-9 s. It is refused now, so mpv decodes in software
   at once. Drop it once FFmpeg refuses it itself; test: such a file shows a picture within about 2 s.
+- `zvbi/0001-teletext-decoder-without-gplv2-only-files.patch` — takes the two GPLv2-only files out of the
+  teletext decoder and replaces its page renderers, which need iconv (Android has it from API 28), with
+  stand-ins; mpv has the subtitles written as text (`txt_format=ass`) and uses neither. Drop the licence half once
+  those files allow a later GPL version; test: a channel with teletext subtitles shows them on mpv.
 
 ### ExoPlayer's FFmpeg audio decoder (`libowntvffmpeg.so`)
 
@@ -202,7 +218,7 @@ In `OwnTV_Core`, on that branch:
      drops (reconnect), an HTTPS panel
    - Stream info's **Interlacing** row on mpv with hardware decoding off (progressive / deinterlaced by the player)
    - catch-up, ExoPlayer ⇄ mpv handover both ways, Multiview
-   - image and text subtitles, surround and stereo, Night mode on mpv (by ear)
+   - image, text and teletext subtitles, surround and stereo, Night mode on mpv (by ear)
    - Quality menu on a multi-variant HLS channel
    - ExoPlayer: `OwnTV-FfmpegAudio: available=true` in logcat, and a normal AAC/AC3 channel still on
      the device decoder (`AudioOutputPolicy: audio decoder: c2.…`), not `ffmpeg…`

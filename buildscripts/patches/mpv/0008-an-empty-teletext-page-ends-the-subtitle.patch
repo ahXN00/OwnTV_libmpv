@@ -1,0 +1,29 @@
+An empty teletext page takes the subtitle off the screen.
+
+Teletext gives no duration: a subtitle ends with the next one, or with a page that has no text. lavc returns
+that page as a subtitle without any line, and sd_ass had nothing to add for it, so the last line stayed on
+screen until somebody spoke again. It now ends the open line. Only a decoder that states no duration at all
+and still returns an empty subtitle gets here; eia_608 sends an empty line instead.
+
+Drop it once upstream sd_ass ends the open event itself; test: a teletext subtitle disappears in a pause.
+
+diff --git a/sub/sd_ass.c b/sub/sd_ass.c
+index c329b6169..16ef7b692 100644
+--- a/sub/sd_ass.c
++++ b/sub/sd_ass.c
+@@ -494,6 +494,15 @@ static void decode(struct sd *sd, struct demux_packet *packet)
+             };
+             filter_and_add(sd, &pkt2);
+         }
++        // A subtitle with nothing in it takes the one before off the screen.
++        if (r && !r[0] && sub_duration == UNKNOWN_DURATION && sub_pts != MP_NOPTS_VALUE) {
++            long long end = floor(sub_pts * 1000 + 1e-6);
++            for (int n = track->n_events - 1; n >= 0; n--) {
++                ASS_Event *event = &track->events[n];
++                if (event->Duration == UNKNOWN_DURATION * 1000 && event->Start < end)
++                    event->Duration = end - event->Start;
++            }
++        }
+         for (int n = track->n_events - 1; n >= 0; n--) {
+             if (track->events[track->n_events - 1].Start == track->events[n].Start)
+                 continue;
