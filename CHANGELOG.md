@@ -18,6 +18,7 @@
 ### 🐛 Fixes
 - **Dolby Vision profile 7, DivX without a size and false caption tracks** `03e2112a`
 - **Change the video surface in one step, with no moment without a window** `41b2898d`
+- **Leave out the filters, muxers and callback nothing uses** `2bd01e28`
 
 **Closed:** PRs #26
 
