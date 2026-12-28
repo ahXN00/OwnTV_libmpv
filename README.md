@@ -82,8 +82,8 @@ The "ours" column changes with every release — update it in the same commit as
 |---|---|---|---|
 | mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), eight carried patches |
 | FFmpeg | — (newest FFmpeg release: 9.1) | 8.1 | **9.1**, eight carried patches |
-| FFmpeg filters | — | none | **29, allowlisted** (deinterlace, rotation, audio dynamics, EQ + plumbing) |
-| FFmpeg muxers / encoders | — | none / none | mpegts, matroska / none |
+| FFmpeg filters | — | none | **19, allowlisted** (deinterlace, rotation, audio dynamics + plumbing) |
+| FFmpeg muxers / encoders | — | none / none | none / none |
 | libplacebo · libass · dav1d | — | 7.360.1 · 0.17.4 · 1.5.3 | 7.387.0 · 0.17.5 · 1.5.5 |
 | zvbi (teletext subtitles) | — | none | **0.2.47**, teletext decoder only, one carried patch |
 | Several instances at once | — | yes | yes (same JNI) |
@@ -99,8 +99,7 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
   no Vulkan. OwnTV carries eight patches on top ([`buildscripts/patches/mpv/`](buildscripts/patches/mpv)).
 - **FFmpeg** — a release tag (`v_ffmpeg`), `--enable-gpl --enable-version3`, MediaCodec + JNI,
   mbedTLS, dav1d, libxml2 (DASH), zvbi (teletext subtitles), eight carried patches (MediaCodec and HTTP)
-  ([`buildscripts/patches/ffmpeg/`](buildscripts/patches/ffmpeg)). **No encoders.** Muxers: `mpegts` and `matroska` only, so mpv's
-  `stream-record` can write what it is already playing. Filters: the allowlist in
+  ([`buildscripts/patches/ffmpeg/`](buildscripts/patches/ffmpeg)). **No encoders, no muxers.** Filters: the allowlist in
   [`buildscripts/scripts/ffmpeg.sh`](buildscripts/scripts/ffmpeg.sh), each commented with who needs it.
   Trimmed by denylists in the same file: video/image decoders IPTV never meets (games, screen capture,
   editing intermediates, still images) and unused protocols; no libavdevice. Every audio and subtitle
@@ -125,7 +124,7 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 | `buildscripts/include/download-deps.sh` | mpv cloned blobless + checkout of the pinned commit; every source checked against its pinned commit or SHA-256 |
 | `buildscripts/include/fetch.sh` | new — retries and checksums for all downloads |
 | `buildscripts/patch.sh` | `--check` tries every patch and names each one that does not apply |
-| `buildscripts/scripts/ffmpeg.sh` | filter allowlist, `mpegts`/`matroska` muxers; video-decoder and protocol denylists, no libavdevice; armv7 tuned for Cortex-A53 |
+| `buildscripts/scripts/ffmpeg.sh` | filter allowlist; video-decoder and protocol denylists, no libavdevice; armv7 tuned for Cortex-A53 |
 | `buildscripts/build.sh` | no 32-bit x86; stack protector + FORTIFY (`CPPFLAGS`), `--build-id`; `--exclude-libs`, `--gc-sections`, packed relocations |
 | `buildscripts/scripts/mbedtls.sh` | `/dev/urandom` (as mpv-android `db7df51`); hardening flags |
 | `buildscripts/patches/mpv/0001-revert-hls-manifest-through-stream.patch` | undoes mpv `13a4bfbc1`: with it, IPTV panels answer 403 on every HLS segment |
@@ -146,7 +145,7 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 | `buildscripts/scripts/zvbi.sh`, `buildscripts/patches/zvbi/0001-teletext-decoder-without-gplv2-only-files.patch` | new — teletext subtitles: zvbi's teletext decoder for FFmpeg, without its GPLv2-only files |
 | `libmpv/src/main/cpp/ffmpeg_jni.cc`, `CMakeLists.txt` | new — `libowntvffmpeg.so`, ExoPlayer's FFmpeg audio decoder for OwnTV_Core |
 | `libmpv/src/main/cpp/main.cpp` | mpv's log follows the app's `msg-level` (upstream always asked for verbose) |
-| `libmpv/src/main/cpp/event.cpp`, `jni_utils.*`, `MPVLib.kt` | end of file reaches the app with its reason and error code (`EventObserver.endFile`, no-op by default) |
+| `libmpv/src/main/cpp/event.cpp`, `jni_utils.*`, `MPVLib.kt` | end of file reaches the app with its reason and error code (`EventObserver.fileEvent`) |
 | `libmpv/build.gradle.kts`, `build.gradle.kts`, `gradle/libs.versions.toml` | publishes `tv.own.owntv:libmpv` to OwnTV's Maven repository instead of Maven Central; `abiFilters`; `ndkVersion` read from `depinfo.sh` |
 | `buildscripts/scripts/mpv.sh` | `-Dlua=disabled -Dlibavdevice=disabled -Dbuild-date=false` |
 | `buildscripts/include/download-sdk.sh` | gas-preprocessor at the pinned commit, checksums, retries; `IN_CI` defaults to 0 |

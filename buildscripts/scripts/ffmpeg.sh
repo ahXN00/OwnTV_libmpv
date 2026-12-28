@@ -35,13 +35,10 @@ filters=(
 	scale aresample format aformat null anull
 	# inserted by mpv itself (filters/f_auto_filters.c): deinterlace, rotation, flip
 	bwdif yadif rotate transpose hflip vflip
-	# sound: night mode, volume levelling, loudness, EQ, dialogue
-	acompressor dynaudnorm loudnorm alimiter volume pan
-	equalizer anequalizer bass treble highpass lowpass dialoguenhance
+	# sound: night mode, volume levelling
+	acompressor dynaudnorm alimiter
 )
 filter_list=$(IFS=,; echo "${filters[*]}")
-# Two muxers and still no encoders: mpv's `--stream-record` / `dump-cache` can then write what it is
-# already playing to disk untouched (a local timeshift option), but nothing is ever re-encoded.
 
 # Video and image decoders an IPTV player never meets: game and FMV formats, screen and remote-desktop
 # capture, editing intermediates and lossless pro codecs, still-image and text-art formats. A denylist,
@@ -84,7 +81,6 @@ no_protocols=(ftp gopher gophers icecast ipfs_gateway ipns_gateway mmsh mmst pro
 	--disable-{stripping,doc,programs} \
 	--disable-{muxers,encoders,devices,filters,avdevice} \
 	--enable-filter=$filter_list \
-	--enable-muxer=mpegts,matroska \
 	--disable-decoder=$(IFS=,; echo "${no_decoders[*]}") \
 	--disable-protocol=$(IFS=,; echo "${no_protocols[*]}") \
 	--disable-v4l2-m2m
