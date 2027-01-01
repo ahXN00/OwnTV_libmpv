@@ -61,7 +61,7 @@ Scan to join from your phone:
 
 ## ✨ Why OwnTV builds its own
 
-| What OwnTV needs | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
+| What OwnTV needs | Upstream — jarnedemeulemeester/libmpv-android 1.1.0 | **Ours — OwnTV libmpv** |
 |---|---|---|
 | **The newest mpv.** mpv makes no bug-fix releases; every fix after a release is only on its main branch | 0.41.0 (December 2025) | **newest main branch, checked and updated every month** |
 | **Interlaced TV channels without comb lines** (mpv's automatic deinterlacing) | ❌ does not work — the needed FFmpeg filter is missing | ✅ works |
@@ -78,7 +78,7 @@ Scan to join from your phone:
 What official mpv offers, what the upstream library we forked ships, and what this build ships.
 The "ours" column changes with every release — update it in the same commit as `depinfo.sh`.
 
-| | Official mpv | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
+| | Official mpv | Upstream — jarnedemeulemeester/libmpv-android 1.1.0 | **Ours — OwnTV libmpv** |
 |---|---|---|---|
 | mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.42.0 | **master `d24e7fb00`** (2027-01-01), eight carried patches |
 | FFmpeg | — (newest FFmpeg release: 9.1) | 9.0.2 | **9.1**, eight carried patches |
