@@ -107,7 +107,7 @@ Every version is pinned in [`buildscripts/include/depinfo.sh`](buildscripts/incl
 - **zvbi** — only the teletext decoder (`v_zvbi`), twelve source files under LGPL 2 or later. Its GPLv2-only
   files, which a GPLv3 binary may not contain, and everything else (capture, export) are left out
   ([`buildscripts/patches/zvbi/`](buildscripts/patches/zvbi)).
-- **`libowntvffmpeg.so`** — ExoPlayer's FFmpeg audio decoder (Media3 1.11.1's `ffmpeg_jni.cc`) on this
+- **`libowntvffmpeg.so`** — ExoPlayer's FFmpeg audio decoder (Media3 1.11.2's `ffmpeg_jni.cc`) on this
   same FFmpeg, so OwnTV ships one FFmpeg. Its Java half lives in OwnTV_Core (`tv.own.owntv.player.ffmpeg`).
 - **Hardening** — every native library is built with `-fstack-protector-strong -D_FORTIFY_SOURCE=2`
   and a build-id; each release carries the unstripped libraries (`symbols-<abi>.zip`). mbedTLS seeds

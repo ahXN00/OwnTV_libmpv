@@ -15,7 +15,7 @@
  */
 /*
  * OwnTV: ExoPlayer's FFmpeg audio decoder, built against this library's own FFmpeg so OwnTV ships
- * one FFmpeg, not two. Copied from androidx/media tag 1.11.1,
+ * one FFmpeg, not two. Copied from androidx/media tag 1.11.2,
  * libraries/decoder_ffmpeg/src/main/jni/ffmpeg_jni.cc. Only change: the two Java classes it binds
  * to live in OwnTV_Core's :player-core as tv.own.owntv.player.ffmpeg.FfmpegAudioDecoder and
  * FfmpegLibrary (renamed there so no other library can collide on them). If those classes are

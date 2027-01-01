@@ -188,7 +188,7 @@ itself, delete the patch; otherwise refresh it (`git revert --no-commit <commit>
 
 ### ExoPlayer's FFmpeg audio decoder (`libowntvffmpeg.so`)
 
-`libmpv/src/main/cpp/ffmpeg_jni.cc` is Media3's `decoder_ffmpeg` JNI (tag 1.11.1), built on this
+`libmpv/src/main/cpp/ffmpeg_jni.cc` is Media3's `decoder_ffmpeg` JNI (tag 1.11.2), built on this
 library's FFmpeg; OwnTV_Core's `:player-core` holds the Java half and binds to it by class name. An
 FFmpeg bump that breaks it fails the build (it calls `avcodec`/`swresample` directly) — fix the C++
 here, keeping the class names. The contract (`inspect_aar.py`) checks the library, its links and
