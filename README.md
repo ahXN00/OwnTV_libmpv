@@ -61,7 +61,7 @@ Scan to join from your phone:
 
 ## ✨ Why OwnTV builds its own
 
-| What OwnTV needs | Upstream — jarnedemeulemeester/libmpv-android 1.1.0 | **Ours — OwnTV libmpv** |
+| What OwnTV needs | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
 |---|---|---|
 | **The newest mpv.** mpv makes no bug-fix releases; every fix after a release is only on its main branch | 0.41.0 (December 2025) | **newest main branch, checked and updated every month** |
 | **Interlaced TV channels without comb lines** (mpv's automatic deinterlacing) | ❌ does not work — the needed FFmpeg filter is missing | ✅ works |
