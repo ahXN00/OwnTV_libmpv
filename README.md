@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20library-3DDC84?logo=android&logoColor=white">
-  <img alt="mpv" src="https://img.shields.io/badge/mpv-master%206a9819831-6D2A8C">
+  <img alt="mpv" src="https://img.shields.io/badge/mpv-master%20d24e7fb00-6D2A8C">
   <img alt="FFmpeg" src="https://img.shields.io/badge/FFmpeg-9.1-007808?logo=ffmpeg&logoColor=white">
   <img alt="minSdk" src="https://img.shields.io/badge/minSdk-26-3DDC84">
   <img alt="License" src="https://img.shields.io/badge/license-GPLv3%20binaries%20%C2%B7%20MIT%20wrapper-blue">
@@ -80,11 +80,11 @@ The "ours" column changes with every release — update it in the same commit as
 
 | | Official mpv | Upstream — jarnedemeulemeester/libmpv-android 1.0.0 | **Ours — OwnTV libmpv** |
 |---|---|---|---|
-| mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.41.0 | **master `6a9819831`** (2026-11-29), eight carried patches |
-| FFmpeg | — (newest FFmpeg release: 9.1) | 8.1 | **9.1**, eight carried patches |
+| mpv | newest release **0.42.0**; no point releases, fixes land on master only | 0.42.0 | **master `d24e7fb00`** (2027-01-01), eight carried patches |
+| FFmpeg | — (newest FFmpeg release: 9.1) | 9.0.2 | **9.1**, eight carried patches |
 | FFmpeg filters | — | none | **19, allowlisted** (deinterlace, rotation, audio dynamics + plumbing) |
 | FFmpeg muxers / encoders | — | none / none | none / none |
-| libplacebo · libass · dav1d | — | 7.360.1 · 0.17.4 · 1.5.3 | 7.387.0 · 0.17.5 · 1.5.5 |
+| libplacebo · libass · dav1d | — | 7.387.0 · 0.17.5 · 1.5.4 | 7.387.0 · 0.17.5 · 1.6.0 |
 | zvbi (teletext subtitles) | — | none | **0.2.47**, teletext decoder only, one carried patch |
 | Several instances at once | — | yes | yes (same JNI) |
 | ABIs | — | armeabi-v7a, arm64-v8a, x86, x86_64 | armeabi-v7a, arm64-v8a, x86_64 |

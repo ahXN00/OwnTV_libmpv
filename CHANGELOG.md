@@ -8,19 +8,25 @@
 > (community contributors), each left out when empty. The detail is in the commit itself. Sections
 > before 2026.12.0 keep their old form.
 
-## Unreleased
+## 2027.01.0 — 2027-01-01
+
+Monthly check 2027-01-01: mpv master moved, every carried patch applies; FFmpeg 9.1 is still the newest.
 
 ### ✨ New features
 - **Reproducible builds, and a monthly update that says why it failed** `8d41dc07`
 - **Update Gradle to v9.9.4** `ae1cf7da`
 - **Teletext subtitles of TV channels work** `f3989c44`
+- **mpv master `d24e7fb00`: motion interpolation, better sound resampling** `b60bcf1b`
+- **Update dav1d to v1.6.0** `71545580`
+- **Update fontconfig to v2.19.0** `fa517b52`
+- **Update meson to v1.13.1** `350705cb`
 
 ### 🐛 Fixes
 - **Dolby Vision profile 7, DivX without a size and false caption tracks** `03e2112a`
 - **Change the video surface in one step, with no moment without a window** `41b2898d`
 - **Leave out the filters, muxers and callback nothing uses** `2bd01e28`
 
-**Closed:** PRs #26
+**Closed:** PRs #26, #27, #28, #29, #30
 
 ## 2026.12.1 — 2026-12-17
 
