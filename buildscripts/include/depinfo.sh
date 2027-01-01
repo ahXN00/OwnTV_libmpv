@@ -13,7 +13,7 @@ v_cmake=4.1.2
 v_gas_preprocessor=ac1836309c2e77023c228b7184485597286289d3
 sha256_gas_preprocessor=7124d70cdecba7c5612f9a71fbf3f28514dd9c2ca3022f58ad793f88bb925fcf
 # build tools from PyPI
-v_meson=1.12.1
+v_meson=1.13.1
 v_pyelftools=0.33
 
 # A tag can be moved, so each one is followed by the commit it stood for when it was pinned (c_*, or
