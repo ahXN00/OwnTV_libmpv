@@ -45,7 +45,7 @@ v_ffmpeg=9.1
 c_ffmpeg=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 # mpv is pinned to a commit on master, not a release tag: mpv makes no point releases, so every fix
 # after a release reaches users only through master. Bumped monthly — see UPDATING.md.
-v_mpv=6a981983120a7008d206bfd754837749ab8ea128
+v_mpv=d24e7fb002db473823f52312d5ab80d848cfde6c
 
 
 ## Dependency tree
